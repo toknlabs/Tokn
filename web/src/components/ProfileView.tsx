@@ -1045,6 +1045,7 @@ function Activity({ stats, look }: { stats: UserStats; look: LookKey<"activity">
         <Heatmap
           days={stats.byDay.map((point) => ({
             day: point.day,
+            tokens: point.tokens,
             cost: point.cost,
             requests: point.requests,
           }))}
