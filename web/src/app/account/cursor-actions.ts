@@ -32,6 +32,20 @@ function outcomeParams(outcome: CursorOutcome): Record<string, string> {
     : { cursor: outcome.problem };
 }
 
+/**
+ * Run a storage call, turning a failure into a sentence on the panel rather
+ * than an error page. `redirect` throws to do its job, so it is never called
+ * inside here.
+ */
+async function guarded<T>(work: () => Promise<T>): Promise<T | null> {
+  try {
+    return await work();
+  } catch (error) {
+    console.error("[cursor] action failed:", error);
+    return null;
+  }
+}
+
 async function ownProfile() {
   const user = await currentUser();
   if (!user) redirect("/login?next=/account");
@@ -42,7 +56,8 @@ async function ownProfile() {
 
 export async function linkCursorAction(formData: FormData) {
   const profile = await ownProfile();
-  back(outcomeParams(await linkCursor(profile, String(formData.get("cursor") ?? ""))));
+  const outcome = await guarded(() => linkCursor(profile, String(formData.get("cursor") ?? "")));
+  back(outcome ? outcomeParams(outcome) : { cursor: "failed" });
 }
 
 export async function cursorScreenshotAction(formData: FormData) {
@@ -71,8 +86,10 @@ export async function cursorScreenshotAction(formData: FormData) {
   if ("error" in cursor) back({ cursor: cursor.error, seen: handle });
 
   const checks = compareScreenshot(reading, cursor);
+  const outcome = await guarded(() => linkCursorProfile(profile, cursor));
+  if (!outcome) back({ cursor: "failed" });
   back({
-    ...outcomeParams(await linkCursorProfile(profile, cursor)),
+    ...outcomeParams(outcome),
     seen: cursor.handle,
     checked: String(checks.length),
     matched: String(checks.filter((check) => check.matches).length),
@@ -81,11 +98,12 @@ export async function cursorScreenshotAction(formData: FormData) {
 
 export async function refreshCursorAction() {
   const profile = await ownProfile();
-  back(outcomeParams(await syncCursor(profile)));
+  const outcome = await guarded(() => syncCursor(profile));
+  back(outcome ? outcomeParams(outcome) : { cursor: "failed" });
 }
 
 export async function unlinkCursorAction() {
   const profile = await ownProfile();
-  await unlinkCursor(profile.$id);
-  back({ cursor: "unlinked" });
+  const done = await guarded(() => unlinkCursor(profile.$id).then(() => true));
+  back({ cursor: done ? "unlinked" : "failed" });
 }

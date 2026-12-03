@@ -52,6 +52,7 @@ const PROBLEMS: Record<string, string> = {
   "agent-off": "reading screenshots isn't switched on here. Paste the address instead",
   "screenshot-unreadable": "the agent couldn't read that screenshot. Paste the address instead",
   "not-cursor": "that doesn't look like a Cursor profile, or its @handle isn't in the picture",
+  failed: "something went wrong saving that on our side. Nothing changed; try again in a minute",
 };
 
 function flashText(flash: CursorFlash): { text: string; ok: boolean } | null {
