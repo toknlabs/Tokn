@@ -2,6 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import {
   canonicalModelId,
+  hasTokenKinds,
   listAllProfiles,
   listAllUsage,
   listedFor,
@@ -180,12 +181,15 @@ async function computeSiteStats(windowDays = 30): Promise<SiteStats> {
   for (const row of usage) {
     const tokens = tokensOf(row);
     const modelId = canonicalModelId(row.model);
+    // Cursor reports a daily total with no model behind it (backend
+    // repo/cursor.ts). It counts in every total and in tools, never as a model.
+    const modelled = hasTokenKinds(row);
 
     allTime.cost += row.costUsd;
     allTime.tokens += tokens;
     allTime.requests += row.requests;
     if (!firstDay || row.day < firstDay) firstDay = row.day;
-    allModels.add(modelId);
+    if (modelled) allModels.add(modelId);
     allDays.add(row.day);
 
     if (row.day < start) continue;
@@ -196,17 +200,19 @@ async function computeSiteStats(windowDays = 30): Promise<SiteStats> {
 
     add(days, row.day, row.costUsd, tokens, row.requests);
 
-    const model = models.get(modelId) ?? {
-      cost: 0,
-      tokens: 0,
-      requests: 0,
-      users: new Set<string>(),
-    };
-    model.cost += row.costUsd;
-    model.tokens += tokens;
-    model.requests += row.requests;
-    model.users.add(row.userId);
-    models.set(modelId, model);
+    if (modelled) {
+      const model = models.get(modelId) ?? {
+        cost: 0,
+        tokens: 0,
+        requests: 0,
+        users: new Set<string>(),
+      };
+      model.cost += row.costUsd;
+      model.tokens += tokens;
+      model.requests += row.requests;
+      model.users.add(row.userId);
+      models.set(modelId, model);
+    }
 
     const tool = tools.get(row.tool) ?? {
       cost: 0,
@@ -237,7 +243,7 @@ async function computeSiteStats(windowDays = 30): Promise<SiteStats> {
     user.cost += row.costUsd;
     user.tokens += tokens;
     user.requests += row.requests;
-    user.models.add(modelId);
+    if (modelled) user.models.add(modelId);
     if (row.updatedAt > user.lastSync) user.lastSync = row.updatedAt;
   }
 

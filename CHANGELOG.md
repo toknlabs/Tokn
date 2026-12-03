@@ -5,6 +5,42 @@ version people see on the site, under the version number in the footer, comes
 from `web/src/lib/releases.ts`. Update both when you ship. The READMEs in each
 package have the detail.
 
+## 0.7.0, 3 December 2026
+
+Cursor usage, which the CLI has always had to call untrackable.
+
+Cursor keeps no token counts on disk, but its public profile page,
+`cursor.com/@handle`, shows an exact token total for every day of the past
+year. The account page now has a Cursor panel: paste the profile address and
+the server reads that page itself, so the numbers come from Cursor rather than
+from whoever is claiming them. It reads every linked profile again each day at
+06:45 UTC, and "read now" does it on demand.
+
+Before anything is stored, the Cursor profile has to link to the GitHub
+account you signed in with, or to your tokn profile, since only the owner of a
+Cursor profile can add either. The check runs on every read. One Cursor
+profile can feed one account.
+
+You can link with a screenshot instead. An agent (Claude, through the
+Anthropic API) reads the `@handle` and the figures it can see, the server
+reads that profile from cursor.com, and the account page says how many of the
+figures matched. The picture is not stored and never supplies a number. This
+needs `ANTHROPIC_API_KEY`; without it the panel offers only the address.
+
+Cursor days are stored as one row per day under tool `cursor`, with no cost
+and no requests, because Cursor doesn't say which models it used or how often.
+They count towards tokens, active days, streaks and the tokens board. They
+stay out of anything split by model or token type (the profile's models,
+`/stats` models, the cost anatomy and the what-if), so a cache hit rate or a
+repricing never sees them. The daily limits apply, counted with your other
+tools. The CLI can no longer upload rows under tool `cursor`, and
+`audit:usage` no longer flags Cursor rows for having tokens without requests.
+
+Deploying this needs the `cursor_links` table first:
+`backend/migrations/2026-12-03-cursor-links.sql`. Details are in
+`backend/README.md#cursor` and `web/README.md`; the privacy page covers what
+is read and sent.
+
 ## 0.6.0, 18 November 2026
 
 Everything since 0.5.0 on 21 September. Deployed from

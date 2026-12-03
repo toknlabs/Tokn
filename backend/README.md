@@ -52,6 +52,7 @@ they cannot drift apart.
 | `devices` | one per machine | CLI tokens, stored **only as SHA-256**. |
 | `link_codes` | short-lived | Single-use codes, expire in 10 minutes. |
 | `usage_daily` | one per (user, day, tool, model, fast) | The source of truth. |
+| `cursor_links` | one per account that linked Cursor | Which public Cursor profile to read, and how it was proved theirs. See [Cursor](#cursor). |
 | `user_totals` | one per user | Denormalised rollup the leaderboard reads. |
 | `pricing` | one per model | Rates served to the CLI. |
 
@@ -267,6 +268,71 @@ the reply carries `eaonProfileUrl` (`https://tokns.eaon.dev/@handle`).
 Until then syncs still succeed with `agents.accepted: 0`, and every read
 treats the missing collection as "no runs".
 
+## Cursor
+
+Cursor writes no per-request token counts to disk, so the CLI can only call it
+untrackable. Its public profile page, `cursor.com/@handle`, does publish an
+exact token total for every day of the past year: the activity grid's
+`activityCounts`. The server reads that page itself (`repo/cursor.ts`), so the
+numbers come from Cursor, not from the person claiming them.
+
+**Linking.** On `/account`, someone pastes their profile address, or uploads a
+screenshot of it (below). `linkCursor` reads the page and checks two things
+before writing anything:
+
+- **It is theirs.** The Cursor profile has to link to the GitHub account they
+  signed in to tokn with, or to `toknhq.com/profile/<handle>`. Only the owner
+  of the Cursor profile can put either there. The check runs again on every
+  refresh, so the rows follow whoever owns the profile now.
+- **Nobody else has it.** `cursor_links.handleLower` is unique, so one Cursor
+  profile feeds one account.
+
+**What gets stored.** One `usage_daily` row per day under tool and model
+`cursor`, the total in `input`, no cost and no requests: Cursor says nothing
+about models, request counts or the split into input, output and cache. So
+Cursor days count towards tokens, active days, streaks and the tokens board,
+and never towards cost. `hasTokenKinds(row)` is false for them, and every view
+that splits tokens by kind or by model leaves them out: the profile's models
+and token types, `/stats` models, the cost anatomy and the what-if repricing.
+Without that, a cache hit rate would sink under "input" that is really mostly
+cache, and the what-if would price Cursor's totals as fresh input.
+
+The day ceilings still apply, counted with whatever other tools stored that
+day. The per-row check (`implausible`) does not, because tokens with zero
+requests is exactly what these rows look like; `audit:usage` skips it for them
+too. A CLI upload may not write under tool `cursor`, so nothing can pose as the
+import.
+
+**Refreshing.** `GET /api/cron/refresh-cursor` runs daily at 06:45 UTC
+(`vercel.json`) and reads every linked profile again, one at a time. The
+account page has "read now", limited to once every five minutes. Each import
+mirrors the profile: days Cursor no longer shows are deleted. Unlinking deletes
+every Cursor row.
+
+**How the page is read.** cursor.com is a Next.js app. Asked with `RSC: 1` it
+returns its React Server Components payload; the HTML page embeds the same
+payload as `self.__next_f.push` strings. `flightPayload` handles both, and
+`parseCursorProfile` finds the `"profile":{"handle":…}` object by balancing
+braces and parses it as JSON. A handle Cursor does not know still answers 200,
+with no profile in it, which reads as "not found". If Cursor changes the page,
+`fetchCursorProfile` reports `unreadable` rather than importing nonsense, and
+`test/cursor.test.ts` holds the shape it expects.
+
+**Screenshots.** `web/src/lib/cursor-screenshot.ts` sends the picture to Claude
+(`claude-haiku-5-5`, low effort, structured output) to read the `@handle` and
+whatever figures are visible: streaks, agents, a hovered day's tooltip. A
+screenshot cannot carry the daily numbers, so they still come from cursor.com.
+`compareScreenshot` checks what the picture showed against the live profile, so
+the person can see the agent read it right; a mismatch is reported, never
+refused, because a streak moves on after the picture is taken. The picture is
+not stored. Off unless `ANTHROPIC_API_KEY` is set.
+
+**Provisioning.** The table is created by
+[`migrations/2026-12-03-cursor-links.sql`](migrations/2026-12-03-cursor-links.sql),
+not by `provision`: the live schema has row level security on and no touch
+trigger, which `schema:pg` does not print. Until the table exists, the account
+page shows Cursor as not linked and linking fails.
+
 ## Wiring into the Next.js app — done
 
 `web/` now runs on this backend. `web/src/lib/backend.ts` re-exports the package
@@ -308,7 +374,8 @@ Field names change from snake_case to camelCase (`user_id` → `userId`,
 | `SUPABASE_SECRET_KEY` | **Server-side only.** A secret key; it bypasses row-level security. |
 | `TOKN_SCHEMA` | `tokn`. Must be an exposed schema in the Data API settings. |
 | `TOKN_PUBLIC_URL` | Origin used to build profile links returned to the CLI |
-| `CRON_SECRET` | Bearer token for `GET /api/cron/refresh-pricing`. Required in production. |
+| `CRON_SECRET` | Bearer token for `GET /api/cron/refresh-pricing` and `/refresh-cursor`. Required in production. |
+| `ANTHROPIC_API_KEY` | Optional. Turns on reading Cursor screenshots; without it `/account` offers only the link. |
 
 Locally these are read from the repo-root `.env`, which is gitignored.
 
@@ -321,7 +388,7 @@ Locally these are read from the repo-root `.env`, which is gitignored.
 | `npm run seed:pricing` | Refresh model rates from models.dev via `pricing/catalog.ts`. |
 | `npm run audit:usage` | List stored rows over the integrity ceilings; `-- --apply` deletes them. See [Integrity](#integrity). |
 | `npm run seed:demo` | Demo accounts. **Not on production.** See [Demo accounts](#demo-accounts). |
-| `npm test` | Catalog builder, refresh plan, integrity ceilings and pricing, new-model pricing, logo resolver. |
+| `npm test` | Catalog builder, refresh plan, integrity ceilings and pricing, new-model pricing, logo resolver, Cursor import. |
 | `npm run verify` | 29 end-to-end checks against the live database; cleans up after itself. |
 | `npm run dev` | Standalone API server on :8787. |
 | `npm run typecheck` | `tsc --noEmit`. |

@@ -13,7 +13,9 @@ import {
   revokeDevice,
 } from "@/lib/auth";
 import { CliUpdateNotice } from "@/components/CliUpdateNotice";
-import { oauthAppForDevice } from "@/lib/backend";
+import { CursorPanel, type CursorPanelLink } from "@/components/CursorPanel";
+import { getCursorLink, oauthAppForDevice } from "@/lib/backend";
+import { screenshotAgentReady } from "@/lib/cursor-screenshot";
 import { latestCliVersion, outdatedDevices } from "@/lib/cli-version";
 import { SETUP_SEEN_COOKIE } from "@/lib/onboarding";
 import { rankOf, syncInfo } from "@/lib/stats";
@@ -46,12 +48,40 @@ async function signOut() {
   redirect("/");
 }
 
+/**
+ * The linked Cursor profile, if any. Never fails the page: until the
+ * `cursor_links` table exists, there is simply nothing linked.
+ */
+async function cursorLinkFor(userId: string): Promise<CursorPanelLink | null> {
+  const link = await getCursorLink(userId).catch((error: unknown) => {
+    console.error("[account] cursor link unavailable:", error);
+    return null;
+  });
+  if (!link) return null;
+  return {
+    cursorHandle: link.cursorHandle,
+    verifiedBy: link.verifiedBy,
+    lastSyncAt: link.lastSyncAt ?? null,
+    lastError: link.lastError ?? null,
+    days: link.days ?? 0,
+    tokens: link.tokens ?? 0,
+  };
+}
+
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ customise?: string }>;
+  searchParams: Promise<{
+    customise?: string;
+    cursor?: string;
+    days?: string;
+    refused?: string;
+    seen?: string;
+    checked?: string;
+    matched?: string;
+  }>;
 }) {
-  const { customise } = await searchParams;
+  const { customise, cursor, days, refused, seen, checked, matched } = await searchParams;
   const user = await currentUser();
   if (!user) redirect("/login?next=/account");
 
@@ -68,6 +98,7 @@ export default async function AccountPage({
   }
 
   const sync = await syncInfo(user.id);
+  const cursorLink = await cursorLinkFor(user.id);
 
   // npm, not Appwrite, and cached for six hours: this costs nothing against
   // the database budget and cannot fail the page if the registry is down.
@@ -211,6 +242,14 @@ export default async function AccountPage({
           </>
         )}
       </section>
+
+      <CursorPanel
+        link={cursorLink}
+        flash={cursor ? { code: cursor, days, refused, seen, checked, matched } : null}
+        handle={user.handle}
+        githubLogin={user.githubLogin}
+        screenshots={screenshotAgentReady()}
+      />
 
       <section
         className="account-panel"

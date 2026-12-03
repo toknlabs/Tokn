@@ -1,0 +1,11 @@
+{
+  "name": "tokn",
+  "private": true,
+  "description": "Shortcuts so the usual commands work from the repo root. Each package keeps its own dependencies.",
+  "scripts": {
+    "dev": "npm run dev --prefix web",
+    "build": "npm run build --prefix web",
+    "test": "npm test --prefix backend"
+  },
+  "license": "GPL-3.0-or-later"
+}

@@ -21,6 +21,11 @@ Gemini CLI and Aider are detected and reported as untrackable, because they do
 not write per-request token counts to disk. Adding a tool is one adapter
 implementing `detect`, `collect` and `lastActivity`.
 
+Cursor can still be counted another way: link your public Cursor profile on
+the account page, by its address or a screenshot, and the server reads the
+daily token totals Cursor publishes there. Tokens only, since Cursor does not
+say which models it used. See [`backend/README.md`](backend/README.md#cursor).
+
 ## What it sends
 
 One line per day, per model: how many requests, how many tokens, what it cost.

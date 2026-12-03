@@ -1,4 +1,4 @@
-import { money, niceDay } from "@/lib/format";
+import { compact, money, niceDay } from "@/lib/format";
 import { toDay } from "@/lib/stats";
 
 /**
@@ -6,15 +6,28 @@ import { toDay } from "@/lib/stats";
  * week, Sunday at the top, month initials along the header, and the squares
  * sized to fill the width they are given.
  *
- * Intensity is ranked rather than linear. A single $40 day would otherwise
+ * Shaded by tokens, not spend. Tokens are what every source reports, and a
+ * Cursor day has tokens but no price (see backend/src/repo/cursor.ts): shaded
+ * by spend, months of real work drew as empty squares.
+ *
+ * Intensity is ranked rather than linear. One enormous day would otherwise
  * flatten every other dot to the faintest shade, so the four shades are
  * quartiles of the days that had any usage at all.
  */
 
 export interface HeatmapDay {
   day: string;
+  tokens: number;
   cost: number;
   requests: number;
+}
+
+/** "28 apr · 134.9M tokens · $12.40 · 310 requests", leaving out what a day lacks. */
+function describe(entry: HeatmapDay): string {
+  const parts = [niceDay(entry.day), `${compact(entry.tokens)} tokens`];
+  if (entry.cost > 0) parts.push(money(entry.cost));
+  if (entry.requests > 0) parts.push(`${entry.requests} requests`);
+  return parts.join(" · ");
 }
 
 const MONTHS = "JFMAMJJASOND";
@@ -30,7 +43,7 @@ export function Heatmap({ days, weeks = 53 }: { days: HeatmapDay[]; weeks?: numb
   cursor.setUTCDate(cursor.getUTCDate() - (weeks * 7 - 1));
   cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
 
-  const thresholds = quartiles(days.map((entry) => entry.cost).filter((cost) => cost > 0));
+  const thresholds = quartiles(days.map((entry) => entry.tokens).filter((tokens) => tokens > 0));
 
   const columns: { key: string; month: number; cells: { day: string; future: boolean }[] }[] = [];
 
@@ -73,18 +86,14 @@ export function Heatmap({ days, weeks = 53 }: { days: HeatmapDay[]; weeks?: numb
         {columns.map((column, week) =>
           column.cells.map((cell, weekday) => {
             const entry = byDay.get(cell.day);
-            const level = cell.future ? 0 : levelFor(entry?.cost ?? 0, thresholds);
+            const level = cell.future ? 0 : levelFor(entry?.tokens ?? 0, thresholds);
             return (
               <span
                 key={cell.day}
                 className="dot"
                 data-level={level}
                 style={{ gridColumn: week + 2, gridRow: weekday + 2, ...(cell.future ? { opacity: 0.4 } : {}) }}
-                title={
-                  entry
-                    ? `${niceDay(cell.day)} · ${money(entry.cost)} · ${entry.requests} requests`
-                    : `${niceDay(cell.day)} · no usage`
-                }
+                title={entry ? describe(entry) : `${niceDay(cell.day)} · no usage`}
               />
             );
           }),
@@ -102,10 +111,10 @@ function quartiles(values: number[]): [number, number, number] {
   return [at(0.25), at(0.5), at(0.75)];
 }
 
-function levelFor(cost: number, [q1, q2, q3]: [number, number, number]): 0 | 1 | 2 | 3 | 4 {
-  if (cost <= 0) return 0;
-  if (cost > q3) return 4;
-  if (cost > q2) return 3;
-  if (cost > q1) return 2;
+function levelFor(tokens: number, [q1, q2, q3]: [number, number, number]): 0 | 1 | 2 | 3 | 4 {
+  if (tokens <= 0) return 0;
+  if (tokens > q3) return 4;
+  if (tokens > q2) return 3;
+  if (tokens > q1) return 2;
   return 1;
 }

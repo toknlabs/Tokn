@@ -285,6 +285,24 @@ const tokensOf = (row: SyncRow): number =>
   row.input + row.output + row.cacheWrite5m + row.cacheWrite1h + row.cacheRead;
 
 /**
+ * Usage imported from a public Cursor profile (see repo/cursor.ts).
+ *
+ * Cursor publishes one token total per day and nothing else: no requests, no
+ * models, no split into input, output and cache. Those rows store the total
+ * in `input` under this tool and model, with no cost and no requests. They
+ * count towards tokens and active days, and nothing that compares token kinds
+ * may read them, or a cache hit rate would sink under input that is really
+ * mostly cache. Check `hasTokenKinds` before splitting by kind.
+ */
+export const CURSOR_TOOL = "cursor";
+export const CURSOR_MODEL = "cursor";
+
+/** Whether a row's tokens are split by kind. Cursor's are one daily total. */
+export function hasTokenKinds(row: { tool: string }): boolean {
+  return row.tool !== CURSOR_TOOL;
+}
+
+/**
  * One id per model, for grouping usage on a page.
  *
  * The same model arrives spelled several ways: Claude Code writes
@@ -335,7 +353,8 @@ export function summarize(rows: UsageDoc[]): UsageSummary {
     cacheRead += row.cacheRead;
     cacheWrite += row.cacheWrite5m + row.cacheWrite1h;
     bump(days, row.day, row);
-    bump(models, canonicalModelId(row.model), row);
+    // A Cursor total has no model behind it; it is a tool, not a model.
+    if (hasTokenKinds(row)) bump(models, canonicalModelId(row.model), row);
     bump(tools, row.tool, row);
   }
 

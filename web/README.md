@@ -124,6 +124,25 @@ those paths shipped in the footer and are in bookmarks.
 `ProfileView` takes `identity={false}` inside this section: the layout already
 says who you are, and without it the page carries two headers.
 
+### Cursor on the account page
+
+`/account` has a Cursor panel (`components/CursorPanel.tsx`) under the
+connected machines. Not linked, it asks for the Cursor profile address, says
+which link the profile needs (`github.com/<login>` or
+`toknhq.com/profile/<handle>`), and, when `ANTHROPIC_API_KEY` is set, offers a
+screenshot upload instead. Linked, it shows the profile, the days and tokens
+imported, any failure from the last daily read, and "read now" and "unlink".
+
+The four buttons are server actions in `app/account/cursor-actions.ts`, plain
+form posts that act only on the signed-in account. Each redirects back to
+`/account?cursor=<outcome>#cursor`, and the panel turns the outcome into one
+sentence. Screenshots go through `lib/cursor-screenshot.ts`. Server actions
+take 1 MB by default, so `next.config.mjs` raises the limit to 4.5 MB, the most
+a Vercel function accepts; the action refuses anything over 4 MB.
+
+What the import stores, and why Cursor days stay out of every per-model and
+per-token-type view, is in [`backend/README.md`](../backend/README.md#cursor).
+
 ### Navigation
 
 The top bar carries only what everyone sees: the board and the site-wide
