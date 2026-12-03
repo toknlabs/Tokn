@@ -22,6 +22,27 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.7.0",
+    date: "2026-12-03",
+    summary: "Cursor counts now, from your public profile.",
+    notes: [
+      {
+        heading: "Features",
+        items: [
+          "cursor: link your public Cursor profile on the account page and its daily token totals show up on your profile, read again every day",
+          "cursor: or upload a screenshot of the profile, and an agent works out whose it is and checks the figures it can see against cursor.com",
+        ],
+      },
+      {
+        heading: "Improvements",
+        items: [
+          "cursor days count towards tokens, active days and streaks, but not cost, since Cursor doesn't say which models it used",
+          "a Cursor profile has to link to your GitHub or your tokn profile before it can be linked, and one profile can only feed one account",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.6.0",
     date: "2026-11-18",
     summary: "Profiles you can rearrange, and a limit on what one day can claim.",

@@ -1,4 +1,4 @@
-import { listUsage, type UsageDoc } from "./usage.ts";
+import { hasTokenKinds, listUsage, type UsageDoc } from "./usage.ts";
 import { pricingTable, type CliPrice } from "./pricing.ts";
 
 /**
@@ -86,7 +86,9 @@ const CANDIDATES = [
 ];
 
 export async function whatIf(userId: string, since?: string): Promise<WhatIf> {
-  const rows = await listUsage(userId, since ? { since } : {});
+  // Cursor's daily totals have no kinds to reprice: priced as input they would
+  // dwarf every real figure here.
+  const rows = (await listUsage(userId, since ? { since } : {})).filter(hasTokenKinds);
   const actualUsd = rows.reduce((sum, r) => sum + r.costUsd, 0);
 
   const models = [...new Set(rows.map((r) => r.model))];

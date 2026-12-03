@@ -97,6 +97,8 @@ export interface UserRow {
   isPublic: boolean;
   /** Whether the account appears on the leaderboard. */
   listed: boolean;
+  /** The GitHub account it signed in with, if any. */
+  githubLogin: string | null;
 }
 
 export interface DeviceRow {
@@ -135,6 +137,7 @@ function toUserRow(profile: Profile): UserRow {
     handleChangesLeft: handleChangesLeft(profile),
     isPublic: profile.isPublic !== false,
     listed: listedFor(profile),
+    githubLogin: profile.githubLogin ?? null,
   };
 }
 

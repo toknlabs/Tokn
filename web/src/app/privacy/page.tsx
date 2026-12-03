@@ -24,7 +24,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="privacy"
       summary="What leaves your machine, what we store, and how to get rid of it."
-      updated="18 September 2026"
+      updated="3 December 2026"
     >
       <Section heading="the short version">
         <p>
@@ -49,9 +49,25 @@ export default function PrivacyPage() {
         </p>
         <p>
           Some tools keep usage on their own servers rather than on disk. Cursor
-          is one. We cannot read that, and{" "}
+          is one. The CLI cannot read that, and{" "}
           <span className="kbd">tokn sources</span> tells you so rather than
           quietly counting it as zero.
+        </p>
+      </Section>
+
+      <Section heading="cursor">
+        <p>
+          If you link your Cursor profile on the account page, our server reads
+          your public page on cursor.com once a day and stores the token total
+          Cursor shows for each day. Nothing else from the page is kept apart
+          from the handle, so we know which profile to read. Unlinking deletes
+          the link and every day it brought in.
+        </p>
+        <p>
+          If you link it with a screenshot instead, the picture is sent to
+          Anthropic&apos;s API, where Claude reads the handle and the figures on
+          it. We do not store the picture, and the numbers still come from
+          cursor.com.
         </p>
       </Section>
 

@@ -44,6 +44,11 @@ export function agentRowId(userId: string, day: string, tool: string): string {
   return `a${sha(`${userId}|${day}|${tool}`, MAX_ID - 1)}`;
 }
 
+/** One linked Cursor profile per account, so the id derives from the account. */
+export function cursorLinkRowId(userId: string): string {
+  return `c${sha(userId, MAX_ID - 1)}`;
+}
+
 /** Totals are one row per user, addressed directly by user id. */
 export function totalsRowId(userId: string): string {
   return userId.length <= MAX_ID ? userId : `t${sha(userId, MAX_ID - 1)}`;

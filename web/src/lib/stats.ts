@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import { PROFILES_TAG, USAGE_TAG } from "./board-cache";
 import {
   canonicalModelId,
+  hasTokenKinds,
   listAgents,
   listAllAgents,
   listAllProfiles,
@@ -994,11 +995,27 @@ export function statsFromRows(rows: UsageDoc[]): UserStats {
     day.cost += row.costUsd;
     day.tokens += tokensOf(row);
     day.requests += row.requests;
+    days.set(row.day, day);
+
+    const tool = tools.get(row.tool) ?? {
+      tool: row.tool,
+      cost: 0,
+      tokens: 0,
+      requests: 0,
+    };
+    tool.cost += row.costUsd;
+    tool.tokens += tokensOf(row);
+    tool.requests += row.requests;
+    tools.set(row.tool, tool);
+
+    // A Cursor day is one total with no model and no split by kind. It counts
+    // towards the day and the tool, and stays out of models and kinds.
+    if (!hasTokenKinds(row)) continue;
+
     day.input += row.input;
     day.output += row.output;
     day.cacheWrite += row.cacheWrite5m + row.cacheWrite1h;
     day.cacheRead += row.cacheRead;
-    days.set(row.day, day);
 
     const id = canonicalModelId(row.model);
 
@@ -1030,17 +1047,6 @@ export function statsFromRows(rows: UsageDoc[]): UserStats {
     model.cacheRead += row.cacheRead;
     model.cacheWrite += row.cacheWrite5m + row.cacheWrite1h;
     models.set(id, model);
-
-    const tool = tools.get(row.tool) ?? {
-      tool: row.tool,
-      cost: 0,
-      tokens: 0,
-      requests: 0,
-    };
-    tool.cost += row.costUsd;
-    tool.tokens += tokensOf(row);
-    tool.requests += row.requests;
-    tools.set(row.tool, tool);
   }
 
   const byDay = [...days.values()].sort((a, b) => a.day.localeCompare(b.day));

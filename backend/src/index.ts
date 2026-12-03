@@ -31,6 +31,7 @@ export * from "./repo/passkeys.ts";
 export * from "./repo/friends.ts";
 export * from "./repo/usage.ts";
 export * from "./repo/agents.ts";
+export * from "./repo/cursor.ts";
 export * from "./repo/integrity.ts";
 export * from "./repo/anatomy.ts";
 export * from "./repo/whatif.ts";
@@ -51,6 +52,7 @@ export {
   type ResolveLogosOptions,
 } from "./refresh-logos.ts";
 export * from "./service.ts";
+export * from "./cursor-service.ts";
 export * from "./passkey-service.ts";
 export * from "./return-path.ts";
 export * from "./request-url.ts";

@@ -238,6 +238,30 @@ export const COLLECTIONS: Collection[] = [
   },
 
   {
+    id: "cursor_links",
+    name: "Linked Cursor profiles",
+    purpose:
+      "One row per account that imports usage from its public cursor.com profile. Cursor writes no token counts to disk, so the CLI cannot read it; the server reads the profile page instead. The unique handle index is what stops two accounts claiming the same Cursor profile.",
+    attributes: [
+      { key: "userId", type: "string", size: 36, required: true },
+      // As Cursor spells it, for links and display.
+      { key: "cursorHandle", type: "string", size: 64, required: true },
+      { key: "handleLower", type: "string", size: 64, required: true },
+      // Which link on the Cursor profile proved it belongs to this account.
+      { key: "verifiedBy", type: "enum", elements: ["github", "profile-link"], required: true },
+      { key: "linkedAt", type: "datetime", required: true },
+      { key: "lastSyncAt", type: "datetime" },
+      { key: "lastError", type: "string", size: 256 },
+      { key: "days", type: "integer", default: 0, min: 0, max: 100_000 },
+      counter("tokens"),
+    ],
+    indexes: [
+      { key: "userId_unique", type: "unique", attributes: ["userId"] },
+      { key: "handleLower_unique", type: "unique", attributes: ["handleLower"] },
+    ],
+  },
+
+  {
     id: "user_totals",
     name: "User totals",
     purpose:

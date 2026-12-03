@@ -1,5 +1,5 @@
 import { db, DB_ID, Query } from "../client.ts";
-import { listUsage, type UsageDoc } from "./usage.ts";
+import { hasTokenKinds, listUsage, type UsageDoc } from "./usage.ts";
 import { pricingTable, type CliPrice } from "./pricing.ts";
 import type { Totals } from "./leaderboard.ts";
 
@@ -154,7 +154,8 @@ export async function anatomyFor(userId: string, since?: string): Promise<Anatom
     listUsage(userId, since ? { since } : {}),
     pricingTable(),
   ]);
-  return anatomyOf(rows, prices);
+  // Cursor's daily totals carry no split by kind, so they have no anatomy.
+  return anatomyOf(rows.filter(hasTokenKinds), prices);
 }
 
 /* ------------------------------------------------------------ comparison */

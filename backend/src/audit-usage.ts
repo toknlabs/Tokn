@@ -1,6 +1,6 @@
 import { db, DB_ID, Query } from "./client.ts";
 import { implausible, overDay, type Breach } from "./repo/integrity.ts";
-import { clearUsageCache, listAllUsage, type UsageDoc } from "./repo/usage.ts";
+import { CURSOR_TOOL, clearUsageCache, listAllUsage, type UsageDoc } from "./repo/usage.ts";
 import { refreshTotals } from "./repo/leaderboard.ts";
 import { findProfileById } from "./repo/profiles.ts";
 
@@ -37,7 +37,10 @@ const flagged: Flag[] = [];
 const days = new Map<string, UsageDoc[]>();
 
 for (const row of rows) {
-  const breach = implausible(row) ?? overDay([row]);
+  // Cursor rows carry tokens and no requests by design (repo/cursor.ts), which
+  // the per-row check reads as a hand-written payload. The day ceilings still
+  // apply to them.
+  const breach = (row.tool === CURSOR_TOOL ? null : implausible(row)) ?? overDay([row]);
   if (breach) {
     flagged.push({ row, breach });
     continue;

@@ -15,7 +15,7 @@ import {
 import { refreshTotals, rankOf, getTotals } from "./repo/leaderboard.ts";
 import { assess } from "./repo/integrity.ts";
 import { priceNewModels } from "./refresh-pricing.ts";
-import { listUsage, normalizeRow, summarize, upsertUsage, type SyncRow } from "./repo/usage.ts";
+import { CURSOR_TOOL, listUsage, normalizeRow, summarize, upsertUsage, type SyncRow } from "./repo/usage.ts";
 import {
   MAX_AGENT_ENTRIES,
   normalizeAgents,
@@ -224,7 +224,9 @@ export async function cliSync(
   const normalized: SyncRow[] = [];
   for (const candidate of body.rows) {
     const row = normalizeRow(candidate);
-    if (row) normalized.push(row);
+    // Cursor's rows come from cursor.com, read by the server. An upload may
+    // not write under that tool, or it could pose as the import.
+    if (row && row.tool !== CURSOR_TOOL) normalized.push(row);
   }
 
   // Shape first, then plausibility and pricing. `assess` replaces every
