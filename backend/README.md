@@ -319,7 +319,7 @@ with no profile in it, which reads as "not found". If Cursor changes the page,
 `test/cursor.test.ts` holds the shape it expects.
 
 **Screenshots.** `web/src/lib/cursor-screenshot.ts` sends the picture to Claude
-(`claude-opus-5-5`, low effort, structured output) to read the `@handle` and
+(`claude-haiku-5-5`, low effort, structured output) to read the `@handle` and
 whatever figures are visible: streaks, agents, a hovered day's tooltip. A
 screenshot cannot carry the daily numbers, so they still come from cursor.com.
 `compareScreenshot` checks what the picture showed against the live profile, so

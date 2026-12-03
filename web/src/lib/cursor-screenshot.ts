@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { ScreenshotReading } from "./backend";
 
@@ -62,14 +62,12 @@ export async function readCursorScreenshot(image: {
 
   const client = new Anthropic();
   try {
-    const response = await client.beta.messages.parse({
-      model: "claude-opus-5-5",
+    // Haiku at low effort: this is a transcription, not a puzzle, and it runs
+    // once per upload. A screenshot costs a fraction of a cent.
+    const response = await client.messages.parse({
+      model: "claude-haiku-5-5",
       max_tokens: 4000,
-      // A transcription, not a puzzle: low effort keeps it quick and cheap.
-      output_config: { effort: "low", format: betaZodOutputFormat(Reading) },
-      // If a safety classifier declines, Anthropic's recommended model retries.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      output_config: { effort: "low", format: zodOutputFormat(Reading) },
       system: SYSTEM,
       messages: [
         {
