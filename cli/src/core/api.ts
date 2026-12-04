@@ -1,5 +1,6 @@
 import os from "node:os";
 import type { SyncRow } from "./aggregate.js";
+import { completeSince } from "./discover.js";
 import type { ModelPrice } from "./pricing.js";
 import type { BoardData, FriendsData, ProfileData, SiteData } from "../tui/types.js";
 import { VERSION } from "../version.js";
@@ -215,13 +216,20 @@ export class ApiClient {
     return this.request<{ user: User }>("GET", "/api/cli/me");
   }
 
-  sync(payload: {
+  /**
+   * Every caller sends its whole history; `complete` says from which day each
+   * tool's history is still whole on disk (see `completeSince`), so the server
+   * keeps a fuller copy of anything older.
+   */
+  async sync(payload: {
     rows: SyncRow[];
     timezone: string;
     scannedAt: string;
     cliVersion: string;
+    complete?: Record<string, string>;
   }): Promise<SyncResponse> {
-    return this.request<SyncResponse>("POST", "/api/cli/sync", payload);
+    const complete = payload.complete ?? (await completeSince());
+    return this.request<SyncResponse>("POST", "/api/cli/sync", { ...payload, complete });
   }
 
   /** `timeoutMs` for callers that would rather price from the saved table than wait. */

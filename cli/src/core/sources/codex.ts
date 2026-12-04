@@ -118,6 +118,11 @@ async function readTranscript(
   let model = "";
   let fallbackTotal: { usage: TokenUsage; timestamp: string } | null = null;
   let sawPerTurn = false;
+  // The previous cumulative reading. Codex sometimes sends a token_count again
+  // with nothing new (6 of 949 readings on one machine), and the repeat still
+  // carries the last turn's `last_token_usage`; adding it would count that
+  // turn twice. A reading whose running total has not moved adds nothing.
+  let previousTotal: string | null = null;
 
   // Only lines that could mention a token count or a model are worth decoding;
   // the rest of a Codex transcript is conversation.
@@ -140,6 +145,11 @@ async function readTranscript(
 
     const info = payload.info;
     if (!info) return;
+
+    const total = info.total_token_usage ? JSON.stringify(info.total_token_usage) : null;
+    const repeat = total !== null && total === previousTotal;
+    if (total !== null) previousTotal = total;
+    if (repeat) return;
 
     const timestamp = record.timestamp ?? new Date().toISOString();
     const day = localDay(timestamp);

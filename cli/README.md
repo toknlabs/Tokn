@@ -207,6 +207,26 @@ record is keyed on the API's own `message.id` + `requestId` and counted once, so
 a resumed session does not inflate your total. `tokn scan` reports how many
 duplicates it ignored.
 
+Which copy counts matters as well. A response is written one line per content
+block as it streams, and only the last line has the final output count, so each
+request keeps its most complete copy (the one with the most output). Keeping
+the first copy instead missed about one output token in seven.
+
+Codex sometimes repeats a `token_count` reading with nothing new in it. A
+reading whose running total has not moved is skipped, so that turn is not
+counted twice.
+
+**Old days stay whole.** Claude Code deletes transcripts it has not touched for
+`cleanupPeriodDays` (30 by default), so after a month the CLI can only see part
+of an old day. Every sync tells the server which days are still complete
+(`complete` in the request), and the server keeps its fuller copy of anything
+older rather than letting the partial one replace it.
+
+This is also why another tracker reading the same disk can show less than your
+profile: it only sees the transcripts still there, while the profile kept every
+day as it was when synced. Claude Code's own `/stats` goes the other way, since
+it adds up every repeated line without de-duplicating.
+
 **Cache tokens are priced by TTL.** Anthropic cache writes cost 1.25× the input
 rate at a 5-minute TTL but 2× at one hour, and real agent workloads are
 overwhelmingly 1-hour writes. Collapsing them into one bucket understates the

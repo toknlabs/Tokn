@@ -1,6 +1,6 @@
 import { open } from "node:fs/promises";
 import { discoverSessions } from "../core/discover.js";
-import { parseUsageLine } from "../core/parse.js";
+import { parseUsageLine, type SeenRequests } from "../core/parse.js";
 import { aggregate } from "../core/aggregate.js";
 import { loadConfig } from "../core/config.js";
 import { totalTokens } from "../core/pricing.js";
@@ -77,7 +77,7 @@ export async function watchCommand(args: ParsedArgs): Promise<number> {
   /* ------------------------------------------------------- start the tails */
 
   const tails = new Map<string, Tail>();
-  const seen = new Set<string>();
+  const seen: SeenRequests = new Map();
   const startedAt = Date.now();
 
   const discover = async (first: boolean) => {

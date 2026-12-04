@@ -15,7 +15,16 @@ import {
 import { refreshTotals, rankOf, getTotals } from "./repo/leaderboard.ts";
 import { assess } from "./repo/integrity.ts";
 import { priceNewModels } from "./refresh-pricing.ts";
-import { CURSOR_TOOL, listUsage, normalizeRow, summarize, upsertUsage, type SyncRow } from "./repo/usage.ts";
+import {
+  CURSOR_TOOL,
+  keepFullerHistory,
+  listUsage,
+  normalizeRow,
+  readComplete,
+  summarize,
+  upsertUsage,
+  type SyncRow,
+} from "./repo/usage.ts";
 import {
   MAX_AGENT_ENTRIES,
   normalizeAgents,
@@ -133,6 +142,13 @@ export interface SyncRequest {
   timezone?: unknown;
   scannedAt?: unknown;
   cliVersion?: unknown;
+  /**
+   * Per tool, the first day whose history is still whole on the machine:
+   * `{ "claude-code": "2026-11-04" }`. Older days are partial once Claude
+   * Code has deleted transcripts, and never replace a fuller stored day. See
+   * `keepFullerHistory`.
+   */
+  complete?: unknown;
 }
 
 export interface SyncResult {
@@ -257,7 +273,9 @@ export async function cliSync(
   }
 
   const rows = checked.rows;
-  await upsertUsage(auth.profile.$id, rows);
+  // An old day a tool has partly deleted arrives with less in it than it had.
+  // Those rows are accepted and not written, so the fuller copy stays.
+  await upsertUsage(auth.profile.$id, keepFullerHistory(rows, stored, readComplete(body.complete)));
 
   const agents = Array.isArray(body.agents) ? await storeAgents(auth.profile.$id, body.agents) : undefined;
 

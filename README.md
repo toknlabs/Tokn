@@ -45,7 +45,9 @@ comparing your own weeks against each other. Not for expense reports.
 Two things make the figures defensible. Records are de-duplicated on message
 and request id, because a resumed session rewrites its whole history and would
 otherwise double-count — on a real machine roughly half of all records are
-repeats. And cache tokens are priced by tier: reads at a tenth of the input
+repeats. Days a sync stored whole stay whole after Claude Code deletes the
+transcripts behind them (it does at 30 days), which is why a profile can show
+more than a tracker that only reads what is still on disk. And cache tokens are priced by tier: reads at a tenth of the input
 rate, five-minute writes at 1.25×, one-hour writes at 2×. On an agent workload
 cache is most of the bill, so collapsing those into one rate is the difference
 between a useful number and a wrong one.

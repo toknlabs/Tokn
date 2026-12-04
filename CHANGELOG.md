@@ -5,6 +5,46 @@ version people see on the site, under the version number in the footer, comes
 from `web/src/lib/releases.ts`. Update both when you ship. The READMEs in each
 package have the detail.
 
+## 0.7.1, 3 December 2026
+
+An audit of one account's 38.7B tokens, set against the transcripts on disk
+and the Cursor profile behind them. Nothing was counted twice. On the 63 days
+whose transcripts are still on disk, the server matched them day for day. The
+Cursor import matched cursor.com to the token (181 days, 4.37B). Codex readings
+summed to each session's own running total. What else turned up made totals
+too low.
+
+Old days were shrinking. Claude Code deletes a transcript once it has gone 30
+days untouched, and the CLI re-uploads its whole history on every sync, so a
+month on it re-sent each old day without the sessions it had lost, and the
+server replaced the fuller day with the smaller one. 2026-09-29 had been
+synced whole and read 18 requests two months later. Now each sync says from
+which day each tool's history is still complete (`complete`), and before that
+day the server keeps whichever copy has more tokens. A CLI too old to say gets
+30 days for Claude Code and Claude Desktop. Days that shrank before this
+release stay as they are, because their transcripts are gone. Details are in
+`backend/README.md`.
+
+Output tokens were undercounted. Claude Code writes a reply one line per
+content block as it streams, every line repeats the usage, and only the last
+has the final output count. The CLI kept the first. It now keeps the most
+complete copy of each request. On the test machine, output went from 43M to
+50M tokens, and the on-disk cost estimate from $7,074 to $7,196.
+
+Codex sometimes sends the same `token_count` reading twice, and the repeat was
+counted. A reading whose running total has not moved is now skipped (6 of 949
+readings on the test machine).
+
+The CLI changes are in 0.1.4, which is still unpublished (npm has 0.1.3), so
+they reach people when it is. The server keeps the fuller days as soon as it is
+deployed, whichever CLI syncs.
+
+Why another tracker shows less: it only reads the transcripts still on disk.
+On the test machine that is 22.2B, of which November alone is 15.0B. The
+profile also holds the 11.6B synced before Claude Code deleted the files, and
+4.4B from Cursor. Claude Code's own `/stats` adds up every repeated line
+without de-duplicating, so it reads about twice the real figure.
+
 ## 0.7.0, 3 December 2026
 
 Cursor usage, which the CLI has always had to call untrackable.

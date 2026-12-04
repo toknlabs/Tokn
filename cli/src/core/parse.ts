@@ -1,6 +1,6 @@
 import { scanLines } from "./lines.js";
 import type { SessionFile } from "./discover.js";
-import { emptyTokens, type TokenCounts } from "./pricing.js";
+import { emptyTokens, totalTokens, type TokenCounts } from "./pricing.js";
 import { localDay, num, type UsageEvent } from "./sources/types.js";
 
 /**
@@ -17,7 +17,19 @@ import { localDay, num, type UsageEvent } from "./sources/types.js";
  * trusts the raw records reports about twice the true spend. Every record is
  * therefore keyed on the API's own identifiers, `message.id` paired with
  * `requestId`, and counted at most once per scan.
+ *
+ * Which copy counts matters too. A response is written one line per content
+ * block as it streams (thinking, then text, then each tool call), and every
+ * line repeats the usage so far: the output count only reaches its final
+ * figure on the last line. Keeping the first copy lost about one output token
+ * in seven. A request keeps its most complete copy instead (see `fuller`).
  */
+
+/**
+ * Requests already counted in a scan, by `message.id:requestId`, each with the
+ * event it became, or null when it fell before `since` and was not counted.
+ */
+export type SeenRequests = Map<string, UsageEvent | null>;
 
 export interface ScanStats {
   filesRead: number;
@@ -86,7 +98,7 @@ export async function parseSessions(
 ): Promise<{ events: UsageEvent[]; stats: ScanStats }> {
   const stats = emptyStats();
   const events: UsageEvent[] = [];
-  const seen = new Set<string>();
+  const seen: SeenRequests = new Map();
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
@@ -132,12 +144,14 @@ export interface LineResult {
  * implementations would have disagreed about somebody's bill within a month.
  *
  * `seen` belongs to the caller: a full scan dedupes across every file at once,
- * while a tail dedupes across the life of the process.
+ * while a tail dedupes across the life of the process. A repeat that is more
+ * complete than the copy already counted updates that event in place, so a
+ * caller holding the event sees the final figures without doing anything.
  */
 export function parseUsageLine(
   line: string,
   context: { source: SessionFile["source"]; mtimeMs: number },
-  seen: Set<string>,
+  seen: SeenRequests,
   since?: string,
 ): LineResult {
   let record: RawRecord;
@@ -160,40 +174,61 @@ export function parseUsageLine(
 
   const messageId = message.id;
   const requestId = record.requestId;
+  const tokens = splitTokens(usage);
+
   let keyed = false;
+  let key: string | null = null;
   if (messageId || requestId) {
     keyed = true;
-    const key = `${messageId ?? ""}:${requestId ?? ""}`;
-    if (seen.has(key)) return { skip: "duplicate", keyed };
-    seen.add(key);
+    key = `${messageId ?? ""}:${requestId ?? ""}`;
+    if (seen.has(key)) {
+      const counted = seen.get(key);
+      if (counted && fuller(tokens, counted.tokens)) counted.tokens = tokens;
+      return { skip: "duplicate", keyed };
+    }
   }
 
   const timestamp = record.timestamp ?? new Date(context.mtimeMs).toISOString();
   const day = localDay(timestamp);
-  if (since && day < since) return { skip: "before-since", keyed };
+  if (since && day < since) {
+    if (key) seen.set(key, null);
+    return { skip: "before-since", keyed };
+  }
 
-  return {
-    keyed,
-    event: {
-      tool: context.source,
-      model,
-      day,
-      timestamp,
-      fast: usage.speed === "fast",
-      tokens: splitTokens(usage),
-      // Kept for the local views and stripped by `aggregate` before any
-      // upload. Undefined for tools that record none of them.
-      project: record.cwd,
-      branch: record.gitBranch,
-      session: record.sessionId,
-    },
+  const event: UsageEvent = {
+    tool: context.source,
+    model,
+    day,
+    timestamp,
+    fast: usage.speed === "fast",
+    tokens,
+    // Kept for the local views and stripped by `aggregate` before any
+    // upload. Undefined for tools that record none of them.
+    project: record.cwd,
+    branch: record.gitBranch,
+    session: record.sessionId,
   };
+  if (key) seen.set(key, event);
+  return { keyed, event };
+}
+
+/**
+ * Whether `candidate` is a more complete copy of a request than `counted`.
+ *
+ * Output is what grows as a response streams, so it decides; the total breaks
+ * a tie. The copy is taken whole rather than field by field: two copies can
+ * split cache writes differently (one with the 5m/1h breakdown, one without),
+ * and mixing them would count the same tokens twice.
+ */
+export function fuller(candidate: TokenCounts, counted: TokenCounts): boolean {
+  if (candidate.output !== counted.output) return candidate.output > counted.output;
+  return totalTokens(candidate) > totalTokens(counted);
 }
 
 async function parseOneFile(
   file: SessionFile,
   events: UsageEvent[],
-  seen: Set<string>,
+  seen: SeenRequests,
   stats: ScanStats,
   options: ParseOptions,
 ): Promise<void> {

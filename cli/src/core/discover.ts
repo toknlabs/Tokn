@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { localDay } from "./sources/types.js";
 
 /**
  * Locating session transcripts on disk.
@@ -143,6 +144,49 @@ export async function discoverSessions(): Promise<DiscoveryResult> {
   // appearing to stall on one big file.
   files.sort((a, b) => b.size - a.size);
   return { files, searched };
+}
+
+/** Claude Code's default for `cleanupPeriodDays`. */
+const DEFAULT_RETENTION_DAYS = 30;
+
+/**
+ * How many days Claude Code keeps a transcript after it was last written.
+ *
+ * Claude Code deletes, at startup, every transcript left untouched for
+ * `cleanupPeriodDays` (30 unless settings.json says otherwise). Anything
+ * unreadable falls back to the default.
+ */
+export async function claudeRetentionDays(): Promise<number> {
+  try {
+    const raw = await fs.readFile(path.join(claudeConfigDir(), "settings.json"), "utf8");
+    const days = (JSON.parse(raw) as { cleanupPeriodDays?: unknown }).cleanupPeriodDays;
+    if (typeof days === "number" && Number.isFinite(days) && days >= 1) return Math.floor(days);
+  } catch {
+    // No settings file, or one that is not JSON: Claude Code uses its default.
+  }
+  return DEFAULT_RETENTION_DAYS;
+}
+
+/**
+ * The first local day whose Claude transcripts are all still on disk, per
+ * tool, sent with every sync.
+ *
+ * A file holding a request from day D was last written on D or later, so it
+ * outlives D by at least the retention period: every day from today minus
+ * (retention - 1) is whole. Older days may be missing sessions Claude Code has
+ * since deleted, and the server will not let them replace a fuller copy it
+ * already holds. Without this, every sync after a cleanup re-uploaded those
+ * days with less in them, and the history shrank month by month.
+ *
+ * Claude Desktop's own retention is not documented, so it gets the same
+ * window. Erring early here only means an old day cannot be lowered.
+ */
+export async function completeSince(now = new Date()): Promise<Record<SourceKind, string>> {
+  const retention = await claudeRetentionDays();
+  const first = new Date(now);
+  first.setDate(first.getDate() - (retention - 1));
+  const day = localDay(first);
+  return { "claude-code": day, "claude-desktop": day };
 }
 
 export function describeSource(source: SourceKind): string {

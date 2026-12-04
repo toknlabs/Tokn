@@ -22,6 +22,21 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.7.1",
+    date: "2026-12-03",
+    summary: "Every token count checked against the files it came from.",
+    notes: [
+      {
+        heading: "Fixes",
+        items: [
+          "an old day lost usage every time you synced once Claude Code had deleted some of its transcripts; a day now keeps what it had",
+          "cli: a streamed reply has its full output count on its last line, and tokn read the first, missing about one output token in seven",
+          "cli: Codex sometimes repeats a token reading, and that turn was counted twice",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.7.0",
     date: "2026-12-03",
     summary: "Cursor counts now, from your public profile.",

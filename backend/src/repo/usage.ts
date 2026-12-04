@@ -285,6 +285,78 @@ const tokensOf = (row: SyncRow): number =>
   row.input + row.output + row.cacheWrite5m + row.cacheWrite1h + row.cacheRead;
 
 /**
+ * Tools that delete their own history, and how many days they keep it.
+ *
+ * Claude Code removes a transcript once it has gone `cleanupPeriodDays`
+ * untouched (30 by default). Claude Desktop's agent-mode sessions are written
+ * by the same code. Codex, Copilot and opencode keep everything.
+ */
+export const PRUNED_TOOLS: Record<string, number> = {
+  "claude-code": 30,
+  "claude-desktop": 30,
+};
+
+const addDays = (day: string, days: number): string => {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+/**
+ * Drop the rows of a sync that would replace an old day with less than the
+ * server already holds for it.
+ *
+ * Syncs replace rather than add, so a day reads whatever the latest upload
+ * said about it. That heals a bad scan while the transcripts are all still
+ * there. Once Claude Code starts deleting them, it does the opposite: the
+ * next sync re-uploads the day with the deleted sessions missing, and the
+ * stored day shrinks. On one account a day that had been synced whole (09-29)
+ * read 18 requests two months later.
+ *
+ * `complete` comes from the CLI: per tool, the first day whose history is all
+ * still on disk. Before that day an upload can only be a part, so a stored row
+ * with more tokens is kept. From that day on the upload replaces as before.
+ * A CLI too old to send `complete` gets the tool's default window, counted
+ * back from today on the server's clock.
+ */
+export function keepFullerHistory(
+  rows: SyncRow[],
+  stored: readonly SyncRow[],
+  complete: Record<string, string> = {},
+  today: string = new Date().toISOString().slice(0, 10),
+): SyncRow[] {
+  const held = new Map<string, number>();
+  for (const row of stored) {
+    held.set(`${row.day}|${row.tool}|${row.model}|${row.fast}`, tokensOf(row));
+  }
+
+  return rows.filter((row) => {
+    const claimed = complete[row.tool];
+    const retention = PRUNED_TOOLS[row.tool];
+    const wholeFrom =
+      claimed !== undefined && DAY_RE.test(claimed)
+        ? claimed
+        : retention !== undefined
+          ? addDays(today, -(retention - 1))
+          : null;
+    if (wholeFrom === null || row.day >= wholeFrom) return true;
+
+    const before = held.get(`${row.day}|${row.tool}|${row.model}|${row.fast}`);
+    return before === undefined || tokensOf(row) > before;
+  });
+}
+
+/** The `complete` field of a sync, keeping only `tool: "YYYY-MM-DD"` pairs. */
+export function readComplete(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [tool, day] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof day === "string" && DAY_RE.test(day)) out[tool] = day;
+  }
+  return out;
+}
+
+/**
  * Usage imported from a public Cursor profile (see repo/cursor.ts).
  *
  * Cursor publishes one token total per day and nothing else: no requests, no

@@ -79,6 +79,27 @@ these ids were random, the second sync would double every number on the
 leaderboard. `npm run verify` asserts this explicitly by syncing the same
 payload three times and checking the total does not move.
 
+### Except an old day a tool has partly deleted
+
+Replacing is only right while the machine still has the whole day. Claude Code
+deletes a transcript once it has gone `cleanupPeriodDays` untouched (30 by
+default), so a month on, a sync re-uploads that day without the sessions it
+lost, and replacing would lower the day each time. One account's 2026-09-29
+was synced whole on the day and read 18 requests two months later.
+
+So each sync carries `complete`, per tool, the first day whose history is all
+still on disk (`{ "claude-code": "2026-11-04" }`, from `completeSince` in
+`cli/src/core/discover.ts`). Before that day, a row that has fewer tokens than
+the stored one is accepted and not written (`keepFullerHistory` in
+`src/repo/usage.ts`). From that day on, rows replace as before, downwards
+included, so a corrected scan still heals recent days. A CLI too old to send
+`complete` gets 30 days counted back from the server's today for
+`claude-code` and `claude-desktop`. Other tools keep their history and always
+replace.
+
+What it cannot do is bring back days that shrank before 2026-12-03. Their
+transcripts are gone.
+
 ### `tool` is part of the key
 
 Without it, Claude Code and Copilot usage of the same model on the same day
