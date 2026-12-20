@@ -372,7 +372,7 @@ change an account.
 | Endpoint | Query | Returns |
 |---|---|---|
 | `GET /api/cli/board` | `period`, `metric` | The leaderboard, plus movement, a 14-day series per user, and your own row when you are off the end |
-| `GET /api/cli/profile` | `handle` (omit for your own) | One profile: stats, cost anatomy, reuse benchmark, burn rate, what-if |
+| `GET /api/cli/profile` | `handle` (omit for your own) | One profile: stats, cost anatomy, reuse benchmark, burn rate, last 7 and 30 days, what-if |
 | `GET /api/cli/friends` | `window`, `metric` | Friends board and roster, including pending requests |
 | `GET /api/cli/site` | — | Site-wide stats and the month's top ten |
 

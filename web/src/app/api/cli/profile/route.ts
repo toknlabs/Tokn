@@ -4,6 +4,7 @@ import { anatomyFor, areFriends, burnRate, reuseBenchmark, whatIf } from "@/lib/
 import { rankOf, userStats } from "@/lib/stats";
 import { parseLinks } from "@/lib/links";
 import { parsePlans } from "@/lib/plans";
+import { window } from "@/lib/profile-stats";
 
 /**
  * GET /api/cli/profile?handle=… — one profile, for the terminal dashboard.
@@ -63,6 +64,10 @@ export async function GET(request: Request) {
     // storing it, so the terminal has to derive it the same way or the
     // projection will disagree with the website for the same account.
     burn: burnRate(stats.byDay.map((d) => ({ day: d.day, costUsd: d.cost }))),
+    // The page's "lately" figures, derived the same way for the same reason:
+    // a client that summed `byDay` itself would cut the window on its own
+    // clock and disagree with the website about the same week.
+    lately: { week: window(stats.byDay, 7), month: window(stats.byDay, 30) },
     whatIf: priced,
   });
 }
