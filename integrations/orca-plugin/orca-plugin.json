@@ -1,0 +1,90 @@
+{
+  "manifestVersion": 2,
+  "id": "tokn",
+  "name": "tokn",
+  "version": "0.1.0",
+  "description": "Your tokn usage in Orca: what your AI coding cost, by model and tool, with this month's pace in the status bar.",
+  "author": {
+    "name": "toknlabs",
+    "url": "https://toknhq.com"
+  },
+  "repository": "https://github.com/toknlabs/Tokn",
+  "homepage": "https://toknhq.com",
+  "license": "GPL-3.0-or-later",
+  "icon": "icon.png",
+  "engines": {
+    "orca": ">=1.4.274"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "usage",
+        "title": "tokn",
+        "icon": {
+          "path": "M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M11 11h2v2h-2z",
+          "mode": "stroke"
+        },
+        "entry": "src/panel/index.html",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "tokn.refresh",
+        "title": "tokn: Refresh usage"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "usage",
+        "text": "tokn",
+        "icon": "bar-chart-3",
+        "tooltip": "tokn",
+        "command": "tokn.refresh"
+      }
+    ],
+    "settings": [
+      {
+        "key": "host",
+        "title": "tokn host",
+        "description": "Where your tokn account lives. Change it only for a local or self-hosted tokn, such as http://localhost:3000. Plain http is accepted for this machine only.",
+        "type": "string",
+        "default": "https://toknhq.com",
+        "maxLength": 200,
+        "placeholder": "https://toknhq.com"
+      },
+      {
+        "key": "statusBar",
+        "title": "Status bar figure",
+        "description": "Which spend the status bar shows.",
+        "type": "string",
+        "default": "month",
+        "enum": ["month", "week", "all", "off"],
+        "enumLabels": ["This month", "Last 7 days", "All time", "Hidden"]
+      },
+      {
+        "key": "refreshMinutes",
+        "title": "Refresh every (minutes)",
+        "description": "How often the plugin reads your usage again in the background. tokn's own figures change when a machine syncs.",
+        "type": "integer",
+        "default": 15,
+        "minimum": 5,
+        "maximum": 240
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

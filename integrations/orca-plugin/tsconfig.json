@@ -1,0 +1,10 @@
+{
+  "extends": "./.orca/types/tsconfig.json",
+  "compilerOptions": {
+    // Orca's typings, plus Node's for the worker. Node's come from the CLI package next door
+    // (`npm ci --prefix ../../cli`), so this folder needs no install or node_modules of its own.
+    "typeRoots": ["./.orca/types", "../../cli/node_modules/@types"],
+    "types": ["orca", "orca-host", "orca-frame", "orca-worker", "orca-services", "orca-testing", "node"]
+  },
+  "include": ["src"]
+}
