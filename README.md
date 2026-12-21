@@ -58,6 +58,7 @@ between a useful number and a wrong one.
 | `web/` | the site: leaderboard, profiles, friends, stats |
 | `backend/` | data access and service layer, on Supabase Postgres |
 | `pricing/` | shared models.dev catalog builder for the CLI fallback and the server table |
+| `integrations/orca-plugin/` | an Orca plugin: your usage in a sidebar panel and the status bar |
 
 Each has its own README covering how it works and why.
 

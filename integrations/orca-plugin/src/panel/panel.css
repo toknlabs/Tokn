@@ -1,0 +1,602 @@
+/*
+ * tokn, in an Orca sidebar.
+ *
+ * Orca's own surface, text and borders (the --orca-* variables), so the panel sits in the
+ * sidebar like the rest of it and follows light and dark. tokn's identity on top, the way
+ * toknhq.com does it: everything monospace, lowercase labels, no cards or shadows, structure
+ * from alignment and space, and the lime accent only on the one thing you are looking at.
+ */
+
+:root {
+  /* web/src/app/globals.css: the default theme's `main`, and its light-theme counterpart. */
+  --tokn-main: #ccff33;
+  --tokn-on-main: #12140a;
+  --tokn-error: #f2708a;
+  --tokn-mono: "Geist Mono", var(--orca-font-mono, ui-monospace), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --fg: var(--orca-foreground, #d9d9d6);
+  --sub: var(--orca-muted-foreground, #73737b);
+  --line: var(--orca-border, #2a2a2e);
+  --recess: var(--orca-muted, #1b1b1e);
+  --radius: 6px;
+}
+
+html {
+  color-scheme: dark;
+}
+
+html.light {
+  color-scheme: light;
+  --tokn-main: #5c8a0a;
+  --tokn-on-main: #ffffff;
+  --tokn-error: #c0392b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--orca-background, #121214);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--tokn-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 560px;
+}
+
+section {
+  min-width: 0;
+}
+
+p,
+ol,
+ul,
+dl,
+pre {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+code {
+  font-family: inherit;
+  color: var(--fg);
+}
+
+.sub {
+  color: var(--sub);
+}
+
+.micro {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+
+.block-label {
+  font-size: 11px;
+  color: var(--sub);
+  margin-bottom: 8px;
+}
+
+.block-label .sub {
+  color: var(--sub);
+  opacity: 0.8;
+}
+
+/* ----------------------------------------------------------------- top */
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+
+.mark {
+  color: var(--tokn-main);
+  flex: none;
+}
+
+.who-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.handle {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  border-radius: 3px;
+}
+
+.handle:hover {
+  color: var(--tokn-main);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 3px;
+  background: var(--recess);
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.tag.on {
+  color: var(--tokn-main);
+}
+
+/* -------------------------------------------------------------- figures */
+
+.cells {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.cell .k {
+  display: block;
+  font-size: 11px;
+  color: var(--sub);
+}
+
+.cell .v {
+  display: block;
+  margin-top: 2px;
+  font-size: 17px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lines {
+  display: grid;
+  gap: 8px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.line dt {
+  color: var(--sub);
+  font-size: 11px;
+}
+
+.line dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  align-items: baseline;
+}
+
+.line .v {
+  font-variant-numeric: tabular-nums;
+}
+
+.line .n {
+  font-size: 11px;
+  color: var(--sub);
+}
+
+/* ---------------------------------------------------------------- chart */
+
+.chart {
+  display: block;
+  width: 100%;
+  height: 44px;
+}
+
+.bar {
+  fill: var(--sub);
+  opacity: 0.55;
+}
+
+.bar.idle {
+  opacity: 0.2;
+}
+
+.bar.today {
+  fill: var(--tokn-main);
+  opacity: 1;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+/* --------------------------------------------------------------- shares */
+
+.shares {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.share-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 34px;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.share-line .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-line .v {
+  font-variant-numeric: tabular-nums;
+}
+
+.share-line .pct {
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin-top: 4px;
+}
+
+.track .rail {
+  fill: var(--recess);
+}
+
+.track .fill {
+  fill: var(--sub);
+}
+
+.track .fill.lead {
+  fill: var(--tokn-main);
+}
+
+/* --------------------------------------------------------------- tokens */
+
+.split {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--recess);
+}
+
+.seg.input,
+.dot.input {
+  fill: var(--fg);
+  background: var(--fg);
+}
+
+.seg.output,
+.dot.output {
+  fill: var(--tokn-main);
+  background: var(--tokn-main);
+}
+
+.seg.cwrite,
+.dot.cwrite {
+  fill: var(--sub);
+  background: var(--sub);
+}
+
+/* Cache reads are most of an agent's tokens: drawn quiet, but never as the rail itself. */
+.seg.cread {
+  fill: var(--sub);
+  opacity: 0.45;
+}
+
+.dot.cread {
+  background: var(--sub);
+  opacity: 0.45;
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+  margin-top: 8px;
+}
+
+.legend div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.legend dt {
+  color: var(--sub);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.legend dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: 1px;
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+
+/* --------------------------------------------------------------- states */
+
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  color: var(--fg);
+}
+
+.note {
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--recess);
+}
+
+.note.warn {
+  color: var(--tokn-error);
+}
+
+.note .sub {
+  color: var(--sub);
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.steps li {
+  display: flex;
+  gap: 8px;
+  color: var(--sub);
+}
+
+.steps .n {
+  color: var(--tokn-main);
+}
+
+.link-form {
+  display: grid;
+  gap: 4px;
+}
+
+.k {
+  font-size: 11px;
+  color: var(--sub);
+}
+
+.field {
+  display: flex;
+  gap: 6px;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--orca-input, var(--line));
+  border-radius: var(--radius);
+  padding: 5px 8px;
+}
+
+input::placeholder {
+  color: var(--sub);
+  opacity: 0.6;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--tokn-error);
+}
+
+.term {
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.7;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--recess);
+  white-space: pre-wrap;
+}
+
+.skeleton {
+  display: grid;
+  gap: 8px;
+}
+
+.skeleton span {
+  display: block;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--recess);
+}
+
+.skeleton span:nth-child(2) {
+  width: 70%;
+}
+
+.skeleton span:nth-child(3) {
+  width: 45%;
+}
+
+/* -------------------------------------------------------------- buttons */
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.btn {
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  background: transparent;
+  border-radius: var(--radius);
+  padding: 5px 10px;
+  font-size: 12px;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--recess);
+}
+
+.btn.primary {
+  background: var(--tokn-main);
+  border-color: var(--tokn-main);
+  color: var(--tokn-on-main);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--tokn-main);
+  filter: brightness(1.06);
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--sub);
+}
+
+.icon-btn:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--recess);
+}
+
+.icon-btn[aria-busy="true"] svg {
+  animation: spin 900ms linear infinite;
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 11px;
+  color: var(--sub);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-btn:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--orca-ring, var(--tokn-main));
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------- footer */
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.foot-actions {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.records {
+  margin-top: -6px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn[aria-busy="true"] svg {
+    animation: none;
+  }
+  .btn {
+    transition: none;
+  }
+}

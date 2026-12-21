@@ -1,0 +1,6 @@
+{
+  // Orca's typings, which `orca plugin types .` (or `orca plugin dev load .`) writes to .orca/.
+  // Node's few APIs are declared in src/node.d.ts. Typecheck with `npx -p typescript tsc -p .`.
+  "extends": "./.orca/types/tsconfig.json",
+  "include": ["src"]
+}

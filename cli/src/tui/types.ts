@@ -133,6 +133,14 @@ export interface BurnRate {
   daysRemaining: number;
 }
 
+/** Spend over the last N days, against the N days before (`lib/profile-stats.ts`). */
+export interface Window {
+  cost: number;
+  previous: number;
+  /** Percent change against `previous`; null when there is nothing to compare. */
+  change: number | null;
+}
+
 export interface WhatIfRow {
   model: string;
   costUsd: number;
@@ -178,6 +186,8 @@ export interface ProfileData {
   anatomy: Anatomy;
   benchmark: ReuseBenchmark;
   burn: BurnRate;
+  /** The profile's "lately" figures. Absent from servers that predate them. */
+  lately?: { week: Window; month: Window };
   whatIf: WhatIf;
 }
 
