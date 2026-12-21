@@ -4,7 +4,7 @@
 // rate and the 7- and 30-day windows all arrive computed, and this only picks, orders and folds
 // them for a narrow sidebar. The one thing it derives is `recent`, the last 30 days made dense
 // for the chart, cut on the UTC day as the site's own chart does (ProfileView `Lately`).
-import type { ProfileData } from '../../../cli/src/tui/types.ts'
+import type { ProfileData } from './vendor/types.ts'
 import type { Share, Summary } from './protocol.ts'
 import { modelLabel } from './vendor/pricing.ts'
 

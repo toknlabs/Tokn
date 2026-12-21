@@ -2,7 +2,7 @@
 //
 // The worker holds the tokn token and talks to the tokn API; the panel only ever sees the
 // `PanelState` below, which carries no credential.
-import type { Window } from '../../../cli/src/tui/types.ts'
+import type { Window } from './vendor/types.ts'
 
 /** What the panel draws from: the profile the API returned, cut down to what the panel shows. */
 export interface Summary {

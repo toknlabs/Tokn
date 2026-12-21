@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { assert, test } from 'orca/testing'
 import { profileFixture } from './fixtures.ts'
 import { CLIENT_VERSION, ToknError, link, normalizeCode, normalizeHost, profile, revoke, type Fetch } from './tokn-api.ts'
@@ -138,6 +139,11 @@ test('hosts: https anywhere, plain http only on this machine, nothing with a pat
   assert.equal(normalizeHost('toknhq.com'), null)
   assert.equal(normalizeHost(''), null)
   assert.equal(normalizeHost(42), null)
+})
+
+test('the version the account page shows is the plugin version', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8')) as { version: string }
+  assert.equal(CLIENT_VERSION, `tokn-orca/${manifest.version}`, 'bump CLIENT_VERSION with the manifest version')
 })
 
 test('codes are read the way the server reads them', () => {

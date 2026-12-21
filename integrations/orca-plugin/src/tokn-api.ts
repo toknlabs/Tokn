@@ -7,7 +7,7 @@
 // The token a link code buys is an ordinary device token, the same kind `tokn link` stores. It
 // is listed on the account page with this plugin's version, and revoking it there signs the
 // plugin out. The plugin never uploads anything; it only reads the account's own profile.
-import type { ProfileData } from '../../../cli/src/tui/types.ts'
+import type { ProfileData } from './vendor/types.ts'
 import type { ErrorKind } from './protocol.ts'
 
 export const PRODUCTION_HOST = 'https://toknhq.com'

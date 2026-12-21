@@ -8,10 +8,14 @@
     "name": "toknlabs",
     "url": "https://toknhq.com"
   },
-  "repository": "https://github.com/toknlabs/Tokn",
+  "repository": "https://github.com/toknlabs/tokn-orca",
   "homepage": "https://toknhq.com",
   "license": "GPL-3.0-or-later",
   "icon": "icon.png",
+  "cover": {
+    "path": "cover.png",
+    "alt": "The tokn panel in Orca's sidebar: a made-up account's all-time spend, the last 7 and 30 days, 30 days of daily spend, and spend by model and tool."
+  },
   "engines": {
     "orca": ">=1.4.274"
   },

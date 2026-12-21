@@ -1,13 +1,16 @@
-// Copies the site's display helpers into src/vendor/, unchanged. See src/vendor/vendor.test.ts.
+// Copies the tokn sources the plugin depends on into src/vendor/, unchanged. Run it inside the
+// tokn repository (integrations/orca-plugin). See src/vendor/vendor.test.ts.
 //
 //   node scripts/sync-vendor.mjs
 import { copyFileSync } from 'node:fs'
 
-const FILES = ['format.ts', 'pricing.ts']
+const FILES = {
+  'format.ts': '../../../web/src/lib/format.ts',
+  'pricing.ts': '../../../web/src/lib/pricing.ts',
+  'types.ts': '../../../cli/src/tui/types.ts'
+}
 
-for (const file of FILES) {
-  const from = new URL(`../../../web/src/lib/${file}`, import.meta.url)
-  const to = new URL(`../src/vendor/${file}`, import.meta.url)
-  copyFileSync(from, to)
-  console.log(`src/vendor/${file} <- web/src/lib/${file}`)
+for (const [copy, source] of Object.entries(FILES)) {
+  copyFileSync(new URL(source, import.meta.url), new URL(`../src/vendor/${copy}`, import.meta.url))
+  console.log(`src/vendor/${copy} <- ${source.replace(/^(\.\.\/)+/, '')}`)
 }

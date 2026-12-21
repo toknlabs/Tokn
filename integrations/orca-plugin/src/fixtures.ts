@@ -1,6 +1,6 @@
 // A /api/cli/profile answer for tests, shaped like the server's (web/src/app/api/cli/profile).
 // Made-up account and numbers.
-import type { ProfileData } from '../../../cli/src/tui/types.ts'
+import type { ProfileData } from './vendor/types.ts'
 
 export function profileFixture(overrides: Partial<ProfileData> = {}, today = '2026-12-20'): ProfileData {
   const day = (offset: number) => {
