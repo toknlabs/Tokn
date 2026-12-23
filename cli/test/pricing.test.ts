@@ -41,3 +41,11 @@ test("fast mode still comes from the shared override file", () => {
   assert.deepEqual(opus?.fast, { input: 10, output: 50 });
   assert.equal(opus?.cacheWrite1h, 10);
 });
+
+test("fast mode raises cache rates by the same factor as input", () => {
+  const tokens = { input: 0, output: 0, cacheWrite5m: 1e6, cacheWrite1h: 1e6, cacheRead: 1e6 };
+  const standard = computeCost("claude-opus-5", tokens);
+  const fast = computeCost("claude-opus-5", tokens, { fast: true });
+  assert.equal(standard?.total, 0.5 + 6.25 + 10);
+  assert.equal(fast?.total, 1 + 12.5 + 20);
+});

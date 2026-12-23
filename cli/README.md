@@ -103,7 +103,7 @@ zero — otherwise you cannot tell "I didn't use it" from "it can't be read":
 | Aider | Writes chat history without per-request token accounting. |
 
 SQLite-backed sources (Copilot, opencode) use Node's built-in `node:sqlite` and
-need **Node 22.5+**. On older Node they report as unavailable and the rest of
+need **Node 22.13+**. On older Node they report as unavailable and the rest of
 the scan proceeds normally.
 
 ### Adding another tool

@@ -25,8 +25,14 @@ export async function changeLayout(formData: FormData) {
 
   const edit = formData.get("edit");
   const block = formData.get("block");
+  const past = formData.get("past");
   if (isLayoutEdit(edit) && isBlock(block)) {
-    const next = editLayout(parsePrefs(user.prefs), edit, block);
+    const next = editLayout(
+      parsePrefs(user.prefs),
+      edit,
+      block,
+      isBlock(past) ? past : undefined,
+    );
     await savePrefs(user.id, serializePrefs(next));
   }
 

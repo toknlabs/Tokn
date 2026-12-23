@@ -89,11 +89,11 @@ export function peaks(byDay: DayPoint[]): Peaks {
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
-/** Spend per weekday, Monday first. Days are UTC, as the CLI uploads them. */
-export function byWeekday(byDay: DayPoint[]): number[] {
+/** Spend (or tokens) per weekday, Monday first, on the local days the CLI uploads. */
+export function byWeekday(byDay: DayPoint[], metric: "cost" | "tokens" = "cost"): number[] {
   const totals = new Array<number>(7).fill(0);
   for (const point of byDay) {
-    totals[weekdayIndex(point.day)]! += point.cost;
+    totals[weekdayIndex(point.day)]! += point[metric];
   }
   return totals;
 }

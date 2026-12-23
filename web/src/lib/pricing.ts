@@ -72,6 +72,11 @@ export function modelLabel(model: string): string {
 
   if (parts[0] === "claude") {
     parts.shift();
+    // Before Claude 4 the version came first: `claude-3-5-sonnet`.
+    while (parts.some((part) => !/^\d/.test(part)) && /^\d/.test(parts[0]!)) {
+      const digits = parts.findIndex((part) => !/^\d/.test(part));
+      parts.splice(0, digits + 1, parts[digits]!, ...parts.slice(0, digits));
+    }
     const family = parts.shift() ?? model;
     const version = parts.join(".");
     return version ? `${upperFirst(family)} ${version}` : upperFirst(family);

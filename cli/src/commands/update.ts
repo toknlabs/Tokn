@@ -27,7 +27,17 @@ export async function updateCommand(args: ParsedArgs): Promise<number> {
   const config = await loadConfig();
 
   const spinner = new Spinner().start("Checking for updates…");
-  const info = await checkForUpdate(config, { force: true });
+  let info: UpdateInfo | null;
+  try {
+    info = await checkForUpdate(config, { force: true });
+  } catch (error) {
+    spinner.clearAndStop();
+    if (!(error instanceof UpdateError)) throw error;
+    out.write(`\n  ${red(sym.cross)} ${error.message}\n`);
+    if (error.hint) out.write(`  ${dim(error.hint)}\n`);
+    out.write("\n");
+    return 1;
+  }
   spinner.clearAndStop();
 
   if (!info) {

@@ -5,6 +5,56 @@ version people see on the site, under the version number in the footer, comes
 from `web/src/lib/releases.ts`. Update both when you ship. The READMEs in each
 package have the detail.
 
+## 0.7.2, 23 December 2026
+
+An audit of the backend, the site and the CLI. No migration is needed.
+
+**Security.** The GitHub sign-in state is tied to the browser that started it
+by a cookie, and connecting GitHub needs that account still signed in. The
+/2026 share card was cacheable by anyone for a year; it is now private. Login
+allows ten attempts per address and handle in 15 minutes, and Cursor
+screenshots ten an hour per account. Both counts are per server process, so a
+firewall rule is still worth having. OAuth codes can be signed with
+`SUPABASE_SECRET_KEY` once `APPWRITE_API_KEY` is gone.
+
+**Counting.** Rows for dates that don't exist are refused. A model named like a
+JavaScript built-in (`constructor`) no longer escapes the cost limits. Rows the
+server keeps in place of a thinner upload count towards the day's ceiling. A
+Cursor page without its activity list is an error, not an empty year. The 7 and
+30 day friends boards are computed from those days.
+
+**Accounts.** Deleting one also removes its passkeys, friendships and Cursor
+link, and stops with the profile still there if a step fails. One link code
+cannot link two machines. Settings can connect and disconnect GitHub, though
+not when it is the only way in. Adding a passkey during sign-up works.
+
+**Site.** `web/vercel.json` now schedules the daily Cursor refresh, which only
+the root `vercel.json` did. Streaks survive a local day ahead of UTC. Cursor-only
+profiles show their usage. /stats takes names from the live profile list, so
+going private applies there at once.
+
+**CLI** (still 0.1.4, unpublished). Unknown flags are errors. The config is
+written in one step, and a sync no longer overwrites settings changed while it
+ran. `tokn link` stores the host the token belongs to. Background jobs get the
+folder settings they were installed with, and a Homebrew node path that
+survives upgrades; run `tokn autosync on` once to rewrite them. `tokn update`
+offers a version turned down earlier and says when it can't reach npm. Archived
+Codex sessions count, and opencode reasoning tokens do when its own total has
+them on top. `tokn watch` ignores replayed history and resets at midnight.
+
+**Pricing.** Cached tokens in fast mode are charged at fast mode's rate; they
+were billed at the standard one, so fast-mode totals came out too low. Rows
+already stored are corrected by the next sync, where that machine still has the
+transcripts for the day.
+
+**Layout.** Moving a section on the profile now passes the one shown next to
+it, not one in the saved order that isn't on the page.
+
+`npm test` at the root runs the CLI and logo tests as well as the backend's.
+
+Known and not fixed: two machines on one account replace each other's rows for
+the same day, tool and model, because the row id doesn't include the machine.
+
 ## 0.7.1, 3 December 2026
 
 An audit of one account's 38.7B tokens, set against the transcripts on disk
@@ -80,6 +130,59 @@ Deploying this needs the `cursor_links` table first:
 `backend/migrations/2026-12-03-cursor-links.sql`. Details are in
 `backend/README.md#cursor` and `web/README.md`; the privacy page covers what
 is read and sent.
+
+### 2026, wrapped
+
+`toknhq.com/2026` is a year in review, one screen at a time. Signed in, it
+shows your own year; `/2026/<handle>` shows anyone's, with the same visibility
+as their profile, so a private account is a 404 to everyone but its owner and
+their friends. Signed out, `/2026` says what the page is and links to sign-in.
+
+It looks like a usage dashboard rather than the site theme: near-black, dark
+cards, big figures, and a colour per provider (Anthropic copper, OpenAI white,
+Google lavender, xAI grey). Anything counted is drawn in squares. Up to eleven
+screens, each skipped when there's nothing to show:
+
+- the year as a pixel "2026" painted in your provider mix;
+- guess your token count from three figures, then the real one rolls in;
+- the API-price total with spend by provider, beside every day's cost as a
+  column of squares stacked by provider (hover a column for the day; switch
+  between by provider and total);
+- your models racing month by month, the rows trading places as the lead
+  changes;
+- the year in AI against your own: 26 model launches and 7 moments (Claude
+  Cowork, OpenClaw and Moltbook, the SaaSpocalypse, Sora's shutdown,
+  Anthropic's IPO) as dots on stems along the year, over up to ten of your
+  models drawn as ridges of weekly tokens. A line joins each launch to the
+  model it brought, and the row says how many days you took to pick it up. A
+  playhead with a date chip plays the year, stopping on the launches you
+  used, and afterwards you can hover or drag along it to see what happened and
+  your figure for it: how soon you picked it up, or your tokens that week;
+- four standout cards with dithered corners: most used model, best value per
+  token, peak day, favourite tool, each with the next two below;
+- the year's calendar, each day in the colour of the provider that did most of
+  it, with a ring round the longest streak;
+- busiest weekday and month; how much of it was cache reads; agent runs;
+- a card to keep, with download, copy link and watch again.
+
+A story bar runs across the top. Space, return, the arrow keys, the wheel, a
+swipe or a tap moves on, and a tap on the left edge goes back. Everything
+holds still for reduced motion. The numbers come from the same rows as the
+profile, cut to the calendar year (`yearStats` in `web/src/lib/stats.ts`,
+then `web/src/lib/wrapped.ts`). There is no hour-of-day screen, because the
+CLI uploads one row per day and the hour isn't known.
+
+The launches and moments are a hand-kept list in `web/src/lib/ai-events.ts`,
+each dated from the lab's release notes or a news report and linked from the
+screen. A launch is tied to usage by model id prefix, so `gpt-5.6-sol`,
+`claude-opus-4-6-20260205` and Bedrock's spelling all find theirs, and
+`claude-opus-5-5` doesn't count as `claude-opus-5`. The list stops at
+16 December; a later launch needs adding by hand.
+
+The card's "download" button and the link preview are the same picture,
+`/2026/<handle>/opengraph-image`, in the same dark palette and provider
+colours. It follows the profile's visibility too: anyone who can't see the
+year gets a plain card with no figures.
 
 ## 0.6.0, 18 November 2026
 

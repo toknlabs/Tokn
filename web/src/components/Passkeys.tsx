@@ -49,7 +49,7 @@ export function Passkeys({ initial }: { initial: PasskeyRow[] }) {
       router.refresh();
       setKeys((current) => [
         ...current,
-        { id: attestation.id, label: verified.label, createdAt: new Date().toISOString(), lastUsedAt: null },
+        { id: verified.id, label: verified.label, createdAt: new Date().toISOString(), lastUsedAt: null },
       ]);
     } catch (problem) {
       const message = (problem as Error).message;
@@ -137,7 +137,7 @@ export function Passkeys({ initial }: { initial: PasskeyRow[] }) {
 }
 
 /** A guess at which device this is, so a list of keys is tellable apart. */
-function deviceLabel(): string {
+export function deviceLabel(): string {
   const agent = navigator.userAgent;
   if (/iPhone|iPad/.test(agent)) return "iphone or ipad";
   if (/Android/.test(agent)) return "android";

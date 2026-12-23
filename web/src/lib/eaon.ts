@@ -233,6 +233,8 @@ interface PersonAcc {
   periodDays: Set<string>;
   allDays: Set<string>;
   byModel: Map<string, number>;
+  /** Every model they ever ran, for the all-time record. */
+  allModels: Set<string>;
   series: number[];
 }
 
@@ -261,6 +263,7 @@ export async function eaonIndex(period: IndexPeriod, sort: IndexSort = "tokens")
         periodDays: new Set(),
         allDays: new Set(),
         byModel: new Map(),
+        allModels: new Set(),
         series: new Array<number>(SPARK_DAYS).fill(0),
       };
       people.set(userId, acc);
@@ -299,6 +302,7 @@ export async function eaonIndex(period: IndexPeriod, sort: IndexSort = "tokens")
     if (row.tokens <= 0 && row.requests <= 0) continue;
     const acc = person(row.userId);
     acc.allDays.add(row.day);
+    acc.allModels.add(row.model);
     const key = `${row.userId}|${row.day}`;
     dayTokens.set(key, (dayTokens.get(key) ?? 0) + row.tokens);
     if (row.day >= sparkStart && row.day <= now) {
@@ -410,7 +414,7 @@ export async function eaonIndex(period: IndexPeriod, sort: IndexSort = "tokens")
   for (const [userId, acc] of people) {
     const streak = streaks.get(userId)?.longest ?? 0;
     if (!longestStreak || streak > longestStreak.days) longestStreak = { userId, days: streak };
-    if (!mostModels || acc.byModel.size > mostModels.models) mostModels = { userId, models: acc.byModel.size };
+    if (!mostModels || acc.allModels.size > mostModels.models) mostModels = { userId, models: acc.allModels.size };
   }
 
   const records: IndexRecord[] = [];

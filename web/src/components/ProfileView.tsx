@@ -43,6 +43,7 @@ import {
 import { DailySpend } from "@/components/DailySpend";
 import { changeLayout } from "@/app/profile/actions";
 import {
+  periodStart,
   rankOf,
   rankedUsers,
   shiftDay,
@@ -152,7 +153,8 @@ export async function ProfileView({
   const prefs = parsePrefs(user.prefs);
   const links = parseLinks(user.links);
   const plans = parsePlans(user.plans);
-  const hasUsage = stats.totals.requests > 0;
+  // Tokens as well as requests: Cursor reports only tokens.
+  const hasUsage = stats.totals.requests > 0 || stats.totals.tokens > 0;
   const recent = stats.byDay.filter((point) => point.day >= shiftDay(today(), -(WINDOW_DAYS - 1)));
   // Removed sections never get this far: parsePrefs drops them.
   const visibleBlocks = prefs.blocks.filter((block) =>
@@ -247,7 +249,7 @@ export async function ProfileView({
           {prefs.blocks.includes("figures") && (
             <div className="pblocks" data-customise={customise ? "" : undefined}>
               <div className="pblock" id="figures" data-block="figures" role="region" aria-label="Headline figures">
-                {customise && back && <SectionTools block="figures" back={back} first={prefs.blocks[0] === "figures"} last={prefs.blocks.at(-1) === "figures"} half={prefs.half.includes("figures")} />}
+                {customise && back && <SectionTools block="figures" back={back} half={prefs.half.includes("figures")} />}
                 <HeadlineFigures prefs={prefs} stats={stats} hasUsage={false} plans={plans} />
               </div>
             </div>
@@ -269,7 +271,7 @@ export async function ProfileView({
           {plans.length > 0 && prefs.blocks.includes("plans") && (
             <div className="pblocks" data-customise={customise ? "" : undefined}>
               <div className="pblock" id="plans" data-block="plans" role="region" aria-label="Plans">
-                {customise && back && <SectionTools block="plans" back={back} first={prefs.blocks[0] === "plans"} last={prefs.blocks.at(-1) === "plans"} half={prefs.half.includes("plans")} />}
+                {customise && back && <SectionTools block="plans" back={back} half={prefs.half.includes("plans")} />}
                 <Plans plans={plans} stats={stats} own={own} />
               </div>
             </div>
@@ -292,8 +294,8 @@ export async function ProfileView({
                   <SectionTools
                     block={block}
                     back={back}
-                    first={index === 0}
-                    last={index === all.length - 1}
+                    above={all[index - 1]?.block}
+                    below={all[index + 1]?.block}
                     half={prefs.half.includes(block)}
                   />
                 )}
@@ -382,7 +384,7 @@ function Block({
 
     case "standing":
       return standing ? (
-        <StandingBlock standing={standing} look={lookOf(prefs, "standing")} />
+        <StandingBlock standing={standing} byDay={stats.byDay} look={lookOf(prefs, "standing")} />
       ) : null;
 
     case "records":
@@ -773,7 +775,11 @@ function Summary({
       money(stats.totals.cost / Math.max(stats.totals.days, 1), 2),
     ],
     ["per request", money(perRequest(stats.totals.cost))],
-    ["tokens per request", compact(perRequest(stats.totals.tokens))],
+    // Without Cursor's tokens, which come with no request count to divide by.
+    [
+      "tokens per request",
+      compact(perRequest(stats.tokens.input + stats.tokens.output + stats.tokens.cacheWrite + stats.tokens.cacheRead)),
+    ],
     ["output per request", compact(perRequest(stats.tokens.output))],
     ["cache hit rate", hit === null ? "—" : percent(hit, 1)],
     ["first reported", stats.firstDay ? niceDay(stats.firstDay) : "—"],
@@ -937,11 +943,18 @@ async function standingFor(
 
 function StandingBlock({
   standing,
+  byDay,
   look,
 }: {
   standing: Standing;
+  byDay: UserStats["byDay"];
   look: LookKey<"standing">;
 }) {
+  // The board gives everyone a row, so a rank alone doesn't mean any usage.
+  const usedIn = (period: "week" | "month") => {
+    const start = periodStart(period);
+    return byDay.some((point) => !start || point.day >= start);
+  };
   const place = (k: string, value: number | null, note: string): Cell =>
     value === null
       ? { k, v: "—", idle: true, note: "no usage in this window" }
@@ -953,8 +966,8 @@ function StandingBlock({
       <Figures
         look={look}
         items={[
-          place("this week", standing.week, "by spend"),
-          place("last 30 days", standing.month, "by spend"),
+          place("this week", usedIn("week") ? standing.week : null, "by spend"),
+          place("last 30 days", usedIn("month") ? standing.month : null, "by spend"),
           place("all time", standing.all, `of ${count(standing.ranked)}`),
           place("tokens, all time", standing.tokens, "by volume"),
         ]}
@@ -1004,9 +1017,12 @@ const WEEKDAY_NAMES = [
 
 /** Spend by day of the week: when the work actually happens. */
 function Rhythm({ stats, look }: { stats: UserStats; look: LookKey<"rhythm"> }) {
-  const totals = byWeekday(stats.byDay);
+  // By spend, or by tokens where nothing has a price, as with Cursor alone.
+  const priced = stats.totals.cost > 0;
+  const totals = byWeekday(stats.byDay, priced ? "cost" : "tokens");
   const sum = totals.reduce((acc, value) => acc + value, 0);
   if (sum <= 0) return null;
+  const show = (value: number) => (priced ? money(value, 2) : `${compact(value)} tokens`);
 
   const max = Math.max(...totals);
   const busiest = totals.indexOf(max);
@@ -1021,14 +1037,14 @@ function Rhythm({ stats, look }: { stats: UserStats; look: LookKey<"rhythm"> }) 
             rows={totals.map((value, index) => ({
               label: WEEKDAYS[index]!,
               value,
-              display: `${money(value, 2)} · ${percent(value, sum)}`,
+              display: `${show(value)} · ${percent(value, sum)}`,
             }))}
           />
         </div>
       ) : (
         <Columns
           rows={totals.map((value, index) => ({ label: WEEKDAYS[index]!, value }))}
-          format={(value) => money(value, 2)}
+          format={show}
         />
       )}
     </section>
@@ -1156,22 +1172,24 @@ function HeadlineFigures({
 function SectionTools({
   block,
   back,
-  first,
-  last,
+  above,
+  below,
   half,
 }: {
   block: BlockKey;
   back: string;
-  first: boolean;
-  last: boolean;
+  /** The sections drawn either side of it. Absent at the ends, and on a page without usage, whose order is fixed. */
+  above?: BlockKey;
+  below?: BlockKey;
   half: boolean;
 }) {
   const label = BLOCK_LABELS[block];
-  const button = (edit: LayoutEdit, text: string, aria: string, disabled = false) => (
+  const button = (edit: LayoutEdit, text: string, aria: string, disabled = false, past?: BlockKey) => (
     <form action={changeLayout}>
       <input type="hidden" name="edit" value={edit} />
       <input type="hidden" name="block" value={block} />
       <input type="hidden" name="back" value={back} />
+      {past && <input type="hidden" name="past" value={past} />}
       <button type="submit" className="ptool" aria-label={aria} disabled={disabled}>
         {text}
       </button>
@@ -1181,8 +1199,8 @@ function SectionTools({
   return (
     <div className="ptools">
       <span className="ptools-name">{label}</span>
-      {button("up", "↑", `move ${label} up`, first)}
-      {button("down", "↓", `move ${label} down`, last)}
+      {button("up", "↑", `move ${label} up`, !above, above)}
+      {button("down", "↓", `move ${label} down`, !below, below)}
       {button("width", half ? "full width" : "half width", `make ${label} ${half ? "full" : "half"} width`)}
       {button("hide", "hide", `hide ${label}`)}
     </div>

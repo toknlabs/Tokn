@@ -13,6 +13,7 @@ import {
   unlinkCursor,
   type CursorOutcome,
 } from "@/lib/backend";
+import { allow } from "@/lib/throttle";
 import { MAX_SCREENSHOT_BYTES, isScreenshotType, readCursorScreenshot } from "@/lib/cursor-screenshot";
 
 /**
@@ -67,6 +68,9 @@ export async function cursorScreenshotAction(formData: FormData) {
   if (!(file instanceof File) || file.size === 0) back({ cursor: "no-screenshot" });
   if (!isScreenshotType(file.type)) back({ cursor: "screenshot-type" });
   if (file.size > MAX_SCREENSHOT_BYTES) back({ cursor: "screenshot-size" });
+
+  // Each reading is a paid model call.
+  if (!allow(`screenshot:${profile.$id}`, 10, 60 * 60_000)) back({ cursor: "screenshot-limit" });
 
   const reading = await readCursorScreenshot({
     data: Buffer.from(await file.arrayBuffer()),

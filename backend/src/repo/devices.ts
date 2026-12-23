@@ -93,11 +93,10 @@ export type RedeemResult =
  * Trade a code for a device token.
  *
  * Appwrite has no multi-document transaction, so single use is enforced by
- * claiming the code first — a conditional update guarded by the unique code
- * index — and only then minting the token. Two CLIs racing on the same code
- * means one claim wins and the loser sees "used"; the cost of that ordering is
- * a claimed-but-unused code if we crash between the two writes, which is
- * strictly safer than issuing two tokens.
+ * deriving the device id from the code's row: two CLIs racing on the same code
+ * insert the same device id, one wins, and the loser sees "used". The code is
+ * marked consumed first, so a crash between the two writes leaves a
+ * claimed-but-unused code, which is strictly safer than issuing two tokens.
  */
 export async function redeemLinkCode(
   code: string,
@@ -113,34 +112,22 @@ export async function redeemLinkCode(
   const profile = await findProfileById(row.userId);
   if (!profile) return { ok: false, reason: "not_found" };
 
-  const deviceId = newId("dev");
-  const now = new Date().toISOString();
+  const deviceId = `dev${hashToken(row.$id).slice(0, 33)}`;
 
-  // Claim first. If another request already consumed it, this read-back shows
-  // a different deviceId and we refuse.
   await database.updateDocument(DB_ID, "link_codes", row.$id, {
-    consumedAt: now,
+    consumedAt: new Date().toISOString(),
     deviceId,
   });
 
-  const claimed = (await database.getDocument(
-    DB_ID,
-    "link_codes",
-    row.$id,
-  )) as unknown as LinkCode;
-  if (claimed.deviceId !== deviceId) return { ok: false, reason: "used" };
-
   const token = newDeviceToken();
-  await database.createDocument(DB_ID, "devices", deviceId, {
+  const inserted = await insertDevice(deviceId, {
     userId: profile.$id,
     tokenHash: hashToken(token),
     hostname: device.hostname ?? null,
     platform: device.platform ?? null,
     cliVersion: device.cliVersion ?? null,
-    linkedAt: now,
-    lastSyncAt: null,
-    revokedAt: null,
   });
+  if (!inserted) return { ok: false, reason: "used" };
 
   return { ok: true, token, profile, deviceId };
 }

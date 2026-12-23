@@ -1,5 +1,6 @@
 import { db, DB_ID, Query, isNotFound } from "../client.ts";
 import { agentRowId } from "../ids.ts";
+import { isDay } from "./usage.ts";
 
 /**
  * Agent runs, one row per (user, day, tool).
@@ -43,7 +44,6 @@ export const MAX_RUNS_PER_DAY = 100_000;
 /** The longest single run worth believing. Anything past a week is a stuck clock. */
 export const MAX_AGENT_MS = 7 * 86_400_000;
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BATCH = 100;
 const READ_PAGE = 1000;
 
@@ -60,7 +60,7 @@ export function normalizeAgentRow(value: unknown, now = Date.now()): AgentRow | 
   const entry = value as Record<string, unknown>;
 
   const day = typeof entry.day === "string" ? entry.day : "";
-  if (!DAY_RE.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) return "bad-day";
+  if (!isDay(day)) return "bad-day";
   // A day in the future means a skewed clock, not real work.
   if (day > new Date(now + 86_400_000).toISOString().slice(0, 10)) return "future-day";
 

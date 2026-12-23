@@ -34,6 +34,19 @@ export interface UsageDoc extends SyncRow {
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Whether `day` is a real calendar day, written YYYY-MM-DD.
+ *
+ * The shape alone is not enough. `2026-11-99` fits it and makes every page
+ * that steps through the days throw, the public boards included. The round
+ * trip matters too: JavaScript reads `2026-02-31` as 3 March.
+ */
+export function isDay(day: string): boolean {
+  if (!DAY_RE.test(day)) return false;
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
 /** Appwrite caps a bulk write; stay well inside it. */
 const BATCH = 100;
 
@@ -70,7 +83,7 @@ export function normalizeRow(value: unknown): SyncRow | null {
       ? row.tool.trim().toLowerCase().slice(0, 32)
       : "claude-code";
 
-  if (!DAY_RE.test(day) || model.length === 0 || model.length > 120) return null;
+  if (!isDay(day) || model.length === 0 || model.length > 120) return null;
 
   // A day in the future means a skewed clock, not real usage.
   if (day > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) return null;
@@ -108,6 +121,15 @@ export function normalizeRow(value: unknown): SyncRow | null {
   if (normalized.requests === 0 && normalized.costUsd === 0 && tokens === 0) return null;
 
   return normalized;
+}
+
+/**
+ * One row per stored bucket, the last copy winning. Two spellings of a model
+ * (`Claude-X`, `claude-x`) normalise to one row id, and Postgres refuses a
+ * bulk upsert that names the same row twice, which would fail the whole sync.
+ */
+export function onePerBucket(rows: SyncRow[]): SyncRow[] {
+  return [...new Map(rows.map((row) => [`${row.day}|${row.tool}|${row.model}|${row.fast}`, row])).values()];
 }
 
 /**
@@ -334,7 +356,7 @@ export function keepFullerHistory(
     const claimed = complete[row.tool];
     const retention = PRUNED_TOOLS[row.tool];
     const wholeFrom =
-      claimed !== undefined && DAY_RE.test(claimed)
+      claimed !== undefined && isDay(claimed)
         ? claimed
         : retention !== undefined
           ? addDays(today, -(retention - 1))
@@ -351,7 +373,7 @@ export function readComplete(value: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return out;
   for (const [tool, day] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof day === "string" && DAY_RE.test(day)) out[tool] = day;
+    if (typeof day === "string" && isDay(day)) out[tool] = day;
   }
   return out;
 }

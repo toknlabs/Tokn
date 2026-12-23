@@ -83,7 +83,10 @@ function resolveHost(stored: string | undefined): string {
   return process.env.TOKN_HOST ?? stored ?? DEFAULT_HOST;
 }
 
-export async function saveConfig(config: Config): Promise<void> {
+export async function saveConfig(
+  config: Config,
+  options: { keepHost?: boolean } = {},
+): Promise<void> {
   const dir = configDir();
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   // `loadConfig` folds TOKN_HOST into `host`, and every command saves the
@@ -91,12 +94,32 @@ export async function saveConfig(config: Config): Promise<void> {
   // the permanent host, so a single `TOKN_HOST=… tokn sync` left the CLI
   // pointed at a dev server. Keep whatever host was stored instead.
   const override = process.env.TOKN_HOST;
-  const host = override && config.host === override ? await storedHost() : config.host;
+  // Linking is the exception (`keepHost`): a token only works on the server that
+  // issued it, so the two are stored together.
+  const host =
+    !options.keepHost && override && config.host === override ? await storedHost() : config.host;
   const body = JSON.stringify({ ...config, host }, null, 2) + "\n";
-  await fs.writeFile(configPath(), body, { mode: 0o600 });
-  // mkdir/writeFile only apply the mode on creation; enforce it every time in
-  // case the file predates this logic or was copied in with looser bits.
-  await fs.chmod(configPath(), 0o600).catch(() => {});
+  // Written beside the file and moved into place. A scheduled sync can be cut
+  // off mid-write, and half a config reads as no config: the link is lost.
+  const file = await fs.realpath(configPath()).catch(() => configPath());
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    await fs.writeFile(tmp, body, { mode: 0o600 });
+    await fs.rename(tmp, file);
+  } catch (error) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * Change some settings, leaving the rest as they are on disk now.
+ *
+ * A scan can take a minute. Saving the config read before it would undo
+ * whatever another tokn process, the background sync included, wrote meanwhile.
+ */
+export async function updateConfig(patch: Partial<Config>): Promise<void> {
+  await saveConfig({ ...(await loadConfig()), ...patch });
 }
 
 export async function clearConfig(): Promise<void> {

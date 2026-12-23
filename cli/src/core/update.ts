@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { VERSION } from "../version.js";
-import { loadConfig, saveConfig, type Config } from "./config.js";
+import { loadConfig, updateConfig, type Config } from "./config.js";
 
 /**
  * Keeping the CLI current.
@@ -188,12 +188,16 @@ export interface UpdateState {
  * Writes the result back to the config so the next command can answer without
  * a network call at all. Returns null when there is nothing to say, which is
  * the overwhelmingly common case.
+ *
+ * `force` is somebody asking outright (`tokn update`): it asks the registry
+ * now, offers a version they turned down before, and throws when the registry
+ * can't be reached, which is not the same as being up to date.
  */
 export async function checkForUpdate(
   config: Config,
   options: { force?: boolean } = {},
 ): Promise<UpdateInfo | null> {
-  if (process.env.TOKN_NO_UPDATE_CHECK) return null;
+  if (process.env.TOKN_NO_UPDATE_CHECK && !options.force) return null;
 
   const state = config.update ?? {};
   const age = state.checkedAt ? Date.now() - Date.parse(state.checkedAt) : Infinity;
@@ -213,6 +217,9 @@ export async function checkForUpdate(
   }
 
   const latest = await fetchLatestVersion();
+  if (!latest && options.force) {
+    throw new UpdateError("could not reach the npm registry", "Check your connection and try again.");
+  }
   const next: UpdateState = {
     ...state,
     checkedAt: new Date().toISOString(),
@@ -220,13 +227,13 @@ export async function checkForUpdate(
   };
 
   try {
-    await saveConfig({ ...config, update: next });
+    await updateConfig({ update: next });
   } catch {
     // An unwritable config should not stop a command; the check just repeats.
   }
 
   if (!latest || !isNewer(latest, VERSION)) return null;
-  if (next.declined === latest) return null;
+  if (!options.force && next.declined === latest) return null;
   return { current: VERSION, latest };
 }
 
@@ -234,10 +241,7 @@ export async function checkForUpdate(
 export async function declineUpdate(version: string): Promise<void> {
   try {
     const config = await loadConfig();
-    await saveConfig({
-      ...config,
-      update: { ...(config.update ?? {}), declined: version },
-    });
+    await updateConfig({ update: { ...(config.update ?? {}), declined: version } });
   } catch {
     // Worst case the offer appears again tomorrow.
   }
@@ -371,10 +375,13 @@ function npmInstall(tarball: string): Promise<void> {
   return new Promise((resolve, reject) => {
     // `npm` rather than an absolute path: the right npm is the one on PATH,
     // which is the one that owns the global tree this was installed into.
-    const command = process.platform === "win32" ? "npm.cmd" : "npm";
-    const child = spawn(command, ["install", "--global", "--no-fund", "--no-audit", tarball], {
-      stdio: ["ignore", "ignore", "pipe"],
-    });
+    const args = ["install", "--global", "--no-fund", "--no-audit"];
+    const stdio: ["ignore", "ignore", "pipe"] = ["ignore", "ignore", "pipe"];
+    // On Windows npm is a `.cmd`, which Node only runs through a shell.
+    const child =
+      process.platform === "win32"
+        ? spawn(`npm ${args.join(" ")} "${tarball}"`, { stdio, shell: true })
+        : spawn("npm", [...args, tarball], { stdio });
 
     let stderr = "";
     child.stderr?.on("data", (chunk: Buffer) => {

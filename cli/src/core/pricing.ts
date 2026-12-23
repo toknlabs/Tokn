@@ -148,9 +148,12 @@ export function computeCost(
 
   const rates = options.fast && price.fast ? price.fast : price;
 
-  const readRate = price.cacheRead ?? price.input * DEFAULT_CACHE_READ_MULTIPLIER;
-  const write5mRate = price.cacheWrite ?? price.input * CACHE_WRITE_5M_MULTIPLIER;
-  const write1hRate = price.cacheWrite1h ?? price.input * CACHE_WRITE_1H_MULTIPLIER;
+  // Cache rates are multiples of the input rate, and those multiples apply on
+  // top of fast mode's price, so cached tokens cost more by the same factor.
+  const cacheScale = price.input > 0 ? rates.input / price.input : 1;
+  const readRate = (price.cacheRead ?? price.input * DEFAULT_CACHE_READ_MULTIPLIER) * cacheScale;
+  const write5mRate = (price.cacheWrite ?? price.input * CACHE_WRITE_5M_MULTIPLIER) * cacheScale;
+  const write1hRate = (price.cacheWrite1h ?? price.input * CACHE_WRITE_1H_MULTIPLIER) * cacheScale;
 
   const input = (tokens.input / PER_MILLION) * rates.input;
   const output = (tokens.output / PER_MILLION) * rates.output;

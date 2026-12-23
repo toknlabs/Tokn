@@ -20,6 +20,7 @@ import {
   keepFullerHistory,
   listUsage,
   normalizeRow,
+  onePerBucket,
   readComplete,
   summarize,
   upsertUsage,
@@ -244,13 +245,22 @@ export async function cliSync(
     // not write under that tool, or it could pose as the import.
     if (row && row.tool !== CURSOR_TOOL) normalized.push(row);
   }
+  const unique = onePerBucket(normalized);
 
   // Shape first, then plausibility and pricing. `assess` replaces every
   // costUsd with the server's own figure, so nothing the client claimed about
   // money survives this line. It also needs what is already stored, to judge
   // each day whole rather than only the rows that arrived.
   const stored = await listUsage(auth.profile.$id);
-  let checked = await assess(normalized, { stored });
+
+  // An old day a tool has partly deleted arrives with less in it than it had.
+  // Those rows are accepted and not written, so the fuller copy stays. This
+  // comes before `assess`, which leaves out of a day's total every stored row
+  // the upload replaces: one that is not going to be replaced has to count, or
+  // a day could be pushed past its ceiling one bucket at a time.
+  const incoming = keepFullerHistory(unique, stored, readComplete(body.complete));
+  const withheld = unique.length - incoming.length;
+  let checked = await assess(incoming, { stored });
 
   // A model the table cannot price may just be newer than the table. Ask
   // models.dev once, and judge the upload again if that priced anything, so
@@ -259,7 +269,7 @@ export async function cliSync(
     checked.rejected.filter((r) => r.reason === "unpriceable-model").map((r) => r.model),
   );
   const newlyPriced = await priceNewModels([...unpriced]);
-  if (newlyPriced.length > 0) checked = await assess(normalized, { stored });
+  if (newlyPriced.length > 0) checked = await assess(incoming, { stored });
   if (checked.overSyncLimit) {
     return fail(413, "that upload claims more tokens than a machine could produce");
   }
@@ -273,9 +283,7 @@ export async function cliSync(
   }
 
   const rows = checked.rows;
-  // An old day a tool has partly deleted arrives with less in it than it had.
-  // Those rows are accepted and not written, so the fuller copy stays.
-  await upsertUsage(auth.profile.$id, keepFullerHistory(rows, stored, readComplete(body.complete)));
+  await upsertUsage(auth.profile.$id, rows);
 
   const agents = Array.isArray(body.agents) ? await storeAgents(auth.profile.$id, body.agents) : undefined;
 
@@ -291,8 +299,8 @@ export async function cliSync(
   const hasEaon = summary.byTool.some((entry) => entry.tool === EAON_TOOL);
 
   return {
-    accepted: rows.length,
-    skipped: body.rows.length - rows.length,
+    accepted: rows.length + withheld,
+    skipped: body.rows.length - rows.length - withheld,
     rejected: checked.rejected.length > 0 ? checked.rejected : undefined,
     newlyPriced: newlyPriced.length > 0 ? newlyPriced : undefined,
     rank: rank ?? undefined,

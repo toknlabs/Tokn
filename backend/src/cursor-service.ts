@@ -151,7 +151,9 @@ export async function unlinkCursor(userId: string): Promise<void> {
 export async function refreshCursorLinks(): Promise<{ checked: number; synced: number; failed: number }> {
   let synced = 0;
   let failed = 0;
-  const links = await listCursorLinks();
+  // Longest unread first: if the run is cut off at its time limit, the ones it
+  // missed are at the front tomorrow instead of being missed every day.
+  const links = (await listCursorLinks()).sort((a, b) => (a.lastSyncAt ?? "").localeCompare(b.lastSyncAt ?? ""));
   for (const link of links) {
     const profile = await findProfileById(link.userId);
     if (!profile) continue;

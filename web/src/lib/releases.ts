@@ -22,6 +22,33 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "0.7.2",
+    date: "2026-12-23",
+    summary: "A pass over the whole codebase for bugs.",
+    notes: [
+      {
+        heading: "Features",
+        items: ["settings: connect or disconnect GitHub"],
+      },
+      {
+        heading: "Fixes",
+        items: [
+          "adding a passkey during sign-up always failed",
+          "friends: the 7 and 30 day boards showed all-time tokens and requests",
+          "profiles: an account with only Cursor usage looked empty",
+          "streaks read 0 for part of the day east of Greenwich",
+          "stats: someone who goes private or renames is updated there at once, not hours later",
+          "deleting an account now also removes its passkeys, friendships and Cursor link",
+          "cli: a misspelt flag stops the command; tokn sync --dryrun used to publish",
+          "cli: background sync kept stopping after a Homebrew node upgrade; run tokn autosync on once to pick this up",
+          "cli: archived Codex sessions are counted",
+          "fast mode: cached tokens were priced at the standard rate, so costs read too low",
+          "customise: moving a section past one that isn't showing did nothing",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.7.1",
     date: "2026-12-03",
     summary: "Every token count checked against the files it came from.",
@@ -46,6 +73,8 @@ export const RELEASES: Release[] = [
         items: [
           "cursor: link your public Cursor profile on the account page and its daily token totals show up on your profile, read again every day",
           "cursor: or upload a screenshot of the profile, and an agent works out whose it is and checks the figures it can see against cursor.com",
+          "2026: toknhq.com/2026 walks you through your year one screen at a time: guess your tokens, spend by provider and by day, a month-by-month model race, your standouts, your streak, and a card you can download or share",
+          "2026: a timeline of the year's AI launches and moments, from Opus 4.6 to GPT-6.3 Astra, set against the models you used week by week, with how many days you took to pick each one up",
         ],
       },
       {

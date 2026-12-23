@@ -2,6 +2,7 @@ import path from "node:path";
 import os from "node:os";
 import { runScan, NoSessionsError } from "../core/run-scan.js";
 import { loadConfig } from "../core/config.js";
+import { currentPricing } from "../core/pricing-refresh.js";
 import { aggregate } from "../core/aggregate.js";
 import { totalTokens } from "../core/pricing.js";
 import { bold, dim } from "../ui/ansi.js";
@@ -80,8 +81,7 @@ function tail(full: string, segments: number): string {
 
 export async function projectsCommand(args: ParsedArgs): Promise<number> {
   const out = process.stdout;
-  const config = await loadConfig();
-  const pricing = config.pricing?.models;
+  const pricing = await currentPricing(await loadConfig());
   const asJson = args.flags.json === true;
 
   let events: UsageEvent[];

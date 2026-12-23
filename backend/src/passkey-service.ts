@@ -89,7 +89,7 @@ export async function passkeyRegisterVerify(
   response: RegistrationResponseJSON,
   expectedChallenge: string,
   label?: string,
-): Promise<{ ok: true; label: string } | PasskeyError> {
+): Promise<{ ok: true; id: string; label: string } | PasskeyError> {
   const rp = relyingParty();
 
   let verification;
@@ -112,7 +112,7 @@ export async function passkeyRegisterVerify(
   const { credential } = verification.registrationInfo;
   const name = (label ?? "").trim().slice(0, 64) || "passkey";
 
-  await createPasskey({
+  const passkey = await createPasskey({
     userId,
     credentialId: credential.id,
     publicKey: Buffer.from(credential.publicKey).toString("base64"),
@@ -121,7 +121,8 @@ export async function passkeyRegisterVerify(
     label: name,
   });
 
-  return { ok: true, label: name };
+  // The row's id, not the credential's: removing a passkey goes by the row.
+  return { ok: true, id: passkey.$id, label: name };
 }
 
 /* -------------------------------------------------------- authentication */

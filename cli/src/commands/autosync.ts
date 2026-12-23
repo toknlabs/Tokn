@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { ApiClient } from "../core/api.js";
 import { toSyncRows } from "../core/aggregate.js";
-import { configDir, loadConfig, resolveToken, saveConfig, type Config } from "../core/config.js";
+import { configDir, loadConfig, resolveToken, updateConfig, type Config } from "../core/config.js";
 import { latestActivity } from "../core/sources/registry.js";
 import { runScan } from "../core/run-scan.js";
 import {
@@ -112,6 +112,8 @@ async function syncOnce(
     // Offline or endpoint missing — the built-in catalog still prices correctly.
   }
 
+  // Taken before the scan, so work written while it runs counts as new.
+  const scanStarted = new Date().toISOString();
   const result = await runScan({ pricing, quiet: true });
   const rows = toSyncRows(result.aggregation);
   if (rows.length === 0) return;
@@ -135,10 +137,9 @@ async function syncOnce(
     }
   }
 
-  await saveConfig({
-    ...config,
-    pricing: pricing ? { fetchedAt: new Date().toISOString(), models: pricing } : config.pricing,
-    lastSyncAt: new Date().toISOString(),
+  await updateConfig({
+    ...(pricing ? { pricing: { fetchedAt: new Date().toISOString(), models: pricing } } : {}),
+    lastSyncAt: scanStarted,
     lastSyncRows: rows.length,
   });
 
@@ -171,16 +172,18 @@ async function acquireLock(): Promise<boolean> {
     return true;
   } catch {
     // Held — unless it was left behind by a process that died mid-scan.
+    // Aged by the file's own time: a process killed while creating the lock
+    // leaves an empty one, which would otherwise block every later sync.
     try {
-      const raw = JSON.parse(await fs.readFile(file, "utf8")) as { at?: number };
-      if (typeof raw.at === "number" && Date.now() - raw.at > LOCK_STALE_MS) {
+      const { mtimeMs } = await fs.stat(file);
+      if (Date.now() - mtimeMs > LOCK_STALE_MS) {
         await fs.writeFile(file, JSON.stringify({ pid: process.pid, at: Date.now() }), {
           mode: 0o600,
         });
         return true;
       }
     } catch {
-      // Unreadable lock: treat as held rather than risk a stampede.
+      // Released between the two calls; the next run gets it.
     }
     return false;
   }
@@ -265,10 +268,21 @@ async function readSettings(): Promise<Record<string, unknown>> {
  * setting the user has, not just ours.
  */
 async function writeSettings(settings: Record<string, unknown>): Promise<void> {
-  const file = claudeSettingsPath();
+  // Follow a symlink, so a settings file kept in a dotfiles repository is
+  // updated there instead of being replaced by a copy.
+  const file = await fs.realpath(claudeSettingsPath()).catch(() => claudeSettingsPath());
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  // The file can hold keys in `env`; keep whatever access it had.
+  const mode = await fs.stat(file).then((stat) => stat.mode & 0o777, () => 0o600);
   const tmp = `${file}.tokn-${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(settings, null, 2) + "\n", "utf8");
-  await fs.rename(tmp, file);
+  try {
+    await fs.writeFile(tmp, JSON.stringify(settings, null, 2) + "\n", { mode });
+    await fs.chmod(tmp, mode);
+    await fs.rename(tmp, file);
+  } catch (error) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 async function installHook(args: ParsedArgs): Promise<number> {
@@ -310,7 +324,7 @@ async function installHook(args: ParsedArgs): Promise<number> {
   }
 
   settings.hooks = hooks;
-  await writeSettings(settings);
+  if (added > 0) await writeSettings(settings);
 
   // `--every <minutes>` overrides, and is remembered. Clamped to a range that
   // keeps the job cheap for the machine and the numbers fresh on the board.
@@ -320,8 +334,7 @@ async function installHook(args: ParsedArgs): Promise<number> {
     : (config.autosync?.intervalMinutes ?? DEFAULT_INTERVAL_MINUTES);
 
 
-  await saveConfig({
-    ...config,
+  await updateConfig({
     autosync: { enabled: true, intervalMinutes: interval },
   });
 
@@ -378,12 +391,14 @@ async function uninstallHook(): Promise<number> {
   const out = process.stdout;
   const config = await loadConfig();
 
-  let settings: Record<string, unknown>;
+  // A settings file we can't read keeps its hook, but must not keep the
+  // background job running: `enabled: false` below also quiets the hook.
+  let settings: Record<string, unknown> = {};
+  let unreadable: string | null = null;
   try {
     settings = await readSettings();
   } catch (error) {
-    out.write(`\n  ${yellow(sym.cross)} ${(error as Error).message}\n\n`);
-    return 1;
+    unreadable = (error as Error).message;
   }
 
   const hooks = (settings.hooks ?? {}) as Record<string, HookGroup[]>;
@@ -413,11 +428,10 @@ async function uninstallHook(): Promise<number> {
   if (Object.keys(hooks).length > 0) settings.hooks = hooks;
   else delete settings.hooks;
 
-  await writeSettings(settings);
+  if (removed > 0) await writeSettings(settings);
   const jobs = await uninstallScheduler();
 
-  await saveConfig({
-    ...config,
+  await updateConfig({
     autosync: { ...config.autosync, enabled: false },
   });
 
@@ -428,6 +442,11 @@ async function uninstallHook(): Promise<number> {
   );
   if (jobs > 0) {
     out.write(`  ${dim(`Removed ${jobs} scheduled ${jobs === 1 ? "job" : "jobs"}.`)}\n\n`);
+  }
+  if (unreadable) {
+    out.write(`  ${yellow(sym.cross)} ${unreadable}\n`);
+    out.write(`  ${dim("Any Claude Code hook in it is still there, but no longer syncs.")}\n\n`);
+    return 1;
   }
   return 0;
 }

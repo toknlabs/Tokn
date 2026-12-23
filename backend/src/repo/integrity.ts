@@ -34,8 +34,7 @@ import { pricingTable, type CliPrice } from "./pricing.ts";
  *
  * Someone determined can still submit plausible-but-invented token counts
  * inside these bounds. The defence there is not arithmetic, it is that the
- * bounds cap the payoff, every row keeps the device that sent it, and
- * anomalies are recorded rather than silently absorbed.
+ * bounds cap the payoff, and anomalies are recorded rather than silently absorbed.
  */
 
 const PER_MILLION = 1_000_000;
@@ -124,9 +123,12 @@ function priceOf(row: SyncRow, price: CliPrice): number {
       ? { input: price.fast.input, output: price.fast.output }
       : { input: price.input, output: price.output };
 
-  const read = price.cacheRead ?? price.input * CACHE_READ_MULTIPLIER;
-  const write5m = price.cacheWrite ?? price.input * CACHE_WRITE_5M_MULTIPLIER;
-  const write1h = price.cacheWrite1h ?? price.input * CACHE_WRITE_1H_MULTIPLIER;
+  // Cache multiples apply on top of fast mode's input rate. Kept in step with
+  // `computeCost` in the CLI.
+  const cacheScale = price.input > 0 ? rates.input / price.input : 1;
+  const read = (price.cacheRead ?? price.input * CACHE_READ_MULTIPLIER) * cacheScale;
+  const write5m = (price.cacheWrite ?? price.input * CACHE_WRITE_5M_MULTIPLIER) * cacheScale;
+  const write1h = (price.cacheWrite1h ?? price.input * CACHE_WRITE_1H_MULTIPLIER) * cacheScale;
 
   return (
     (row.input / PER_MILLION) * rates.input +
@@ -268,7 +270,10 @@ export async function assess(
     // an invented cost would be worse than storing nothing, and storing it at
     // zero would quietly let an unpriced model carry unlimited tokens onto the
     // board for free.
-    const price = rateTable[row.model] ?? rateTable[normalizeModelId(row.model)];
+    // Own keys only: a model named `constructor` would otherwise find
+    // Object.prototype's, price as NaN, and switch the day's cost ceiling off.
+    const priced = [row.model, normalizeModelId(row.model)].find((id) => Object.hasOwn(rateTable, id));
+    const price = priced === undefined ? undefined : rateTable[priced];
     if (!price) {
       reject("unpriceable-model", `no published rate for ${row.model}`);
       continue;

@@ -106,7 +106,10 @@ export function AccountMenu({ user }: { user: AccountMenuUser }) {
         if (event.pointerType === "touch") return;
         scheduleClose();
       }}
-      onFocus={() => {
+      onFocus={(event) => {
+        // Keyboard focus only. A tap focuses the button too, and opening here
+        // would leave the click that follows to close it again.
+        if (!(event.target as HTMLElement).matches(":focus-visible")) return;
         cancelClose();
         setOpen(true);
       }}

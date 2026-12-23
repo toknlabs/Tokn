@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { db, DB_ID, Query, isConflict, isNotFound } from "../client.ts";
 import { findProfileById, findProfileByHandle, toPublicUser, type Profile, type PublicUser } from "./profiles.ts";
 import type { Totals } from "./leaderboard.ts";
+import { listUsage, summarize } from "./usage.ts";
 
 /**
  * Friendships.
@@ -245,16 +246,25 @@ export interface FriendRank extends Totals {
 export type FriendMetric = "cost" | "tokens" | "requests";
 export type FriendWindow = "all" | "30d" | "7d";
 
-const FIELD: Record<FriendWindow, Record<FriendMetric, string>> = {
-  all: { cost: "costUsd", tokens: "tokens", requests: "requests" },
-  "30d": { cost: "costUsd30d", tokens: "tokens", requests: "requests" },
-  "7d": { cost: "costUsd7d", tokens: "tokens", requests: "requests" },
-};
+const FIELD = { cost: "costUsd", tokens: "tokens", requests: "requests" } as const satisfies Record<
+  FriendMetric,
+  keyof Totals
+>;
+
+const WINDOW_DAYS = { "30d": 30, "7d": 7 } as const;
+/** How many friends' rows are read at once for a windowed board. */
+const WINDOW_READS = 8;
 
 /**
  * A board of this user and their friends.
  *
- * Reads `user_totals`, so it costs one query however much history anyone has.
+ * All-time reads `user_totals`, so it costs one query however much history
+ * anyone has. The windows read each person's recent rows instead: the rollup
+ * has no windowed tokens or requests, and its windowed cost is frozen at that
+ * person's last sync, so someone who stopped in June would keep June's "7 days".
+ * A windowed entry's figures are all for the window, not only `value`; the CLI
+ * prints those fields rather than `value`.
+ *
  * The `listed` flag is deliberately ignored: hiding from the public board is
  * not the same as hiding from people you accepted as friends, and a private
  * profile that vanished from its own friends board would be confusing.
@@ -263,7 +273,8 @@ export async function friendsLeaderboard(
   userId: string,
   options: { window?: FriendWindow; metric?: FriendMetric } = {},
 ): Promise<FriendRank[]> {
-  const field = FIELD[options.window ?? "all"][options.metric ?? "cost"];
+  const field = FIELD[options.metric ?? "cost"];
+  const window = options.window ?? "all";
   const ids = [...(await friendIds(userId)), userId];
 
   // Profiles first, totals second. Built the other way round, anyone who has
@@ -283,6 +294,29 @@ export async function friendsLeaderboard(
     for (const doc of stats.documents as unknown as Totals[]) totals.set(doc.userId, doc);
   }
 
+  if (window !== "all") {
+    const start = new Date();
+    start.setUTCDate(start.getUTCDate() - (WINDOW_DAYS[window] - 1));
+    const since = start.toISOString().slice(0, 10);
+    const synced = [...totals.values()];
+    for (let i = 0; i < synced.length; i += WINDOW_READS) {
+      await Promise.all(
+        synced.slice(i, i + WINDOW_READS).map(async (stat) => {
+          const recent = summarize(await listUsage(stat.userId, { since }));
+          totals.set(stat.userId, {
+            ...stat,
+            costUsd: recent.costUsd,
+            tokens: recent.tokens,
+            requests: recent.requests,
+            activeDays: recent.activeDays,
+            topModel: recent.topModel,
+            topTool: recent.topTool,
+          });
+        }),
+      );
+    }
+  }
+
   const rows: FriendRank[] = [];
   for (const id of ids) {
     const profile = profiles.get(id);
@@ -292,7 +326,7 @@ export async function friendsLeaderboard(
     rows.push({
       ...(stat ?? blankTotals(id, profile)),
       rank: 0,
-      value: stat ? ((stat as unknown as Record<string, number>)[field] ?? 0) : 0,
+      value: stat?.[field] ?? 0,
       isSelf: id === userId,
     });
   }

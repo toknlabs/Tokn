@@ -3,6 +3,7 @@ import { discoverSessions } from "../core/discover.js";
 import { parseUsageLine, type SeenRequests } from "../core/parse.js";
 import { aggregate } from "../core/aggregate.js";
 import { loadConfig } from "../core/config.js";
+import { currentPricing } from "../core/pricing-refresh.js";
 import { totalTokens } from "../core/pricing.js";
 import { localDay } from "../core/sources/types.js";
 import { runScan, NoSessionsError } from "../core/run-scan.js";
@@ -50,7 +51,6 @@ interface Tail {
 export async function watchCommand(args: ParsedArgs): Promise<number> {
   const out = process.stdout;
   const config = await loadConfig();
-  const pricing = config.pricing?.models;
 
   if (!process.stdout.isTTY) {
     out.write(
@@ -59,13 +59,15 @@ export async function watchCommand(args: ParsedArgs): Promise<number> {
     return 1;
   }
 
+  const pricing = await currentPricing(config);
+
   /* --------------------------------------------------- today, as a baseline */
 
   // `localDay`, not `toISOString`. The parser buckets every event by local
   // calendar day, so a UTC date is a different day for most of the planet for
   // part of every day — west of UTC this asked for tomorrow and the baseline
   // came back as $0.00 with a full day of spending sitting right there.
-  const today = localDay(new Date());
+  let today = localDay(new Date());
   let baseline = 0;
   try {
     const scan = await runScan({ since: today, pricing, quiet: false });
@@ -131,7 +133,9 @@ export async function watchCommand(args: ParsedArgs): Promise<number> {
       for (const line of text.slice(0, lastBreak).split("\n")) {
         if (!line.includes(USAGE_HINT)) continue;
         const result = parseUsageLine(line, { source: tail.source, mtimeMs: tail.mtimeMs }, seen);
-        if (result.event) {
+        // Resuming a session copies its history into a new file; those requests
+        // are already in the baseline, or belong to an earlier day.
+        if (result.event && Date.parse(result.event.timestamp) >= startedAt) {
           events.push(result.event);
           lastEventAt = Date.now();
         }
@@ -142,6 +146,16 @@ export async function watchCommand(args: ParsedArgs): Promise<number> {
   };
 
   /* ------------------------------------------------------------- the meter */
+
+  /** What today has cost so far, starting again at midnight as the site's days do. */
+  const todaySoFar = (): number => {
+    const now = localDay(new Date());
+    if (now !== today) {
+      today = now;
+      baseline = 0;
+    }
+    return baseline + aggregate(events.filter((event) => event.day === today), pricing).totals.cost.total;
+  };
 
   let lastLine = "";
   const paint = () => {
@@ -155,7 +169,7 @@ export async function watchCommand(args: ParsedArgs): Promise<number> {
       dim(`${fullNumber(summary.totals.requests)} req`),
       dim(compactNumber(totalTokens(summary.totals.tokens))),
       model ? dim(model) : "",
-      dim(`today ${money2(baseline + spent)}`),
+      dim(`today ${money2(todaySoFar())}`),
       // Silence is information: it distinguishes "nothing is happening" from
       // "this has stopped working".
       idle !== null && idle > 30_000 ? dim(`idle ${duration(idle)}`) : "",
@@ -182,7 +196,7 @@ export async function watchCommand(args: ParsedArgs): Promise<number> {
     out.write(
       `\n  ${green(sym.tick)} ${bold(money2(spent))} ${dim("over")} ${dim(duration(Date.now() - startedAt))}` +
         ` ${dim(sym.bullet)} ${dim(`${fullNumber(summary.totals.requests)} requests`)}` +
-        ` ${dim(sym.bullet)} ${dim(`today ${money2(baseline + spent)}`)}\n\n`,
+        ` ${dim(sym.bullet)} ${dim(`today ${money2(todaySoFar())}`)}\n\n`,
     );
   };
 

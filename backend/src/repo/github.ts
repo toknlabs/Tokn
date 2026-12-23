@@ -4,7 +4,8 @@ import { db, DB_ID, Query, isConflict } from "../client.ts";
 // below are read. Import order should not decide whether GitHub sign-in works.
 import "../env.ts";
 import { newId } from "../ids.ts";
-import { HANDLE_RE, type Profile } from "./profiles.ts";
+import { listPasskeys } from "./passkeys.ts";
+import { findProfileById, HANDLE_RE, hasPassword, type Profile } from "./profiles.ts";
 
 /**
  * Sign in with GitHub.
@@ -77,6 +78,16 @@ export function createState(payload: { link?: string; next?: string } = {}): str
 }
 
 const STATE_TTL_MS = 10 * 60_000;
+
+/**
+ * The cookie that ties a flow to the browser that started it. The signature
+ * only proves this server made the state. Without the cookie, someone could
+ * send their own link to another person and have that person's GitHub attached
+ * to their account, or sign them in to it.
+ */
+export const GITHUB_STATE_COOKIE = "tokn_github_state";
+export const GITHUB_STATE_PATH = "/api/auth/github";
+export const GITHUB_STATE_SECONDS = STATE_TTL_MS / 1000;
 
 export function verifyState(state: string | undefined): { link?: string; next?: string } | null {
   const config = githubConfig();
@@ -308,6 +319,14 @@ export async function signInWithGithub(
   }
 }
 
-export async function disconnectGithub(userId: string): Promise<void> {
+/**
+ * Stop signing in with GitHub. False when it is the only way into the account:
+ * one made through GitHub has no password, and nobody could open it again.
+ */
+export async function disconnectGithub(userId: string): Promise<boolean> {
+  const profile = await findProfileById(userId);
+  if (!profile) return false;
+  if (!hasPassword(profile) && (await listPasskeys(userId)).length === 0) return false;
   await db().updateDocument(DB_ID, "profiles", userId, { githubId: null, githubLogin: null });
+  return true;
 }

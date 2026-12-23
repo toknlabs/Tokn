@@ -90,7 +90,7 @@ export function render(data: ProfileData, width: number): string[] {
   // The website feeds the heatmap every day it has, not the 90-day slice it
   // uses for the spend chart, so this does too.
   const heat = renderHeatmap(
-    stats.byDay.map((d) => ({ day: d.day, value: d.cost })),
+    stats.byDay.map((d) => ({ day: d.day, value: d.tokens })),
     { width: inner },
   );
   for (const row of heat.split("\n")) push(row);

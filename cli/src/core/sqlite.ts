@@ -43,7 +43,7 @@ export function sqliteAvailable(): boolean {
   return loadSqlite() !== null;
 }
 
-export const SQLITE_REQUIREMENT = "needs Node 22.5 or newer for built-in SQLite";
+export const SQLITE_REQUIREMENT = "needs Node 22.13 or newer for built-in SQLite";
 
 /**
  * Open a database read-only. Returns null when SQLite is unavailable or the

@@ -1,7 +1,7 @@
 import { db, DB_ID, Query, isNotFound } from "../client.ts";
 import { cursorLinkRowId } from "../ids.ts";
 import { INTEGRITY_LIMITS, overDay } from "./integrity.ts";
-import { CURSOR_MODEL, CURSOR_TOOL, type SyncRow } from "./usage.ts";
+import { CURSOR_MODEL, CURSOR_TOOL, isDay, type SyncRow } from "./usage.ts";
 
 /**
  * Usage from a public Cursor profile.
@@ -46,6 +46,8 @@ export interface CursorProfile {
     mostActiveDay: string | null;
   };
   days: CursorDay[];
+  /** Whether the page carried an activity list at all, however empty. */
+  hasActivity: boolean;
 }
 
 export type CursorFetchError =
@@ -140,8 +142,6 @@ function objectAt(text: string, start: number): unknown {
 const num = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 /**
  * The profile for `handle` in a page body, or null when the page has none: a
  * handle Cursor does not know still answers 200, with a page that carries no
@@ -168,7 +168,7 @@ export function parseCursorProfile(body: string, handle: string): CursorProfile 
     for (const entry of Array.isArray(profile.activityCounts) ? profile.activityCounts : []) {
       if (typeof entry !== "object" || entry === null) continue;
       const { date, count } = entry as { date?: unknown; count?: unknown };
-      if (typeof date !== "string" || !DAY_RE.test(date)) continue;
+      if (typeof date !== "string" || !isDay(date)) continue;
       const tokens = num(count);
       if (tokens === null || tokens <= 0) continue;
       days.push({ day: date, tokens: Math.round(tokens) });
@@ -191,6 +191,7 @@ export function parseCursorProfile(body: string, handle: string): CursorProfile 
         mostActiveDay: typeof stats.mostActiveDay === "string" ? stats.mostActiveDay : null,
       },
       days: days.sort((a, b) => a.day.localeCompare(b.day)),
+      hasActivity: Array.isArray(profile.activityCounts),
     };
   }
   return null;
@@ -226,6 +227,10 @@ export async function fetchCursorProfile(
     return body.includes("activityCounts") ? { error: "unreadable" } : { error: "not-found" };
   }
   if (profile.visibility !== "PUBLIC") return { error: "private" };
+  // The import mirrors the page, deleting days it no longer lists. No list is
+  // Cursor changing its page, not someone with no usage, and reading it as
+  // "no days" would erase everything imported so far.
+  if (!profile.hasActivity) return { error: "unreadable" };
   return profile;
 }
 
@@ -407,6 +412,8 @@ export async function listCursorLinks(): Promise<CursorLink[]> {
   for (;;) {
     const page = await db().listDocuments(DB_ID, "cursor_links", [
       Query.limit(500),
+      // The cursor filters on id, so the pages have to be in id order.
+      Query.orderAsc("$id"),
       ...(cursor ? [Query.cursorAfter(cursor)] : []),
     ]);
     out.push(...(page.documents as unknown as CursorLink[]));

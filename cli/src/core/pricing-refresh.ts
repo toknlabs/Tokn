@@ -1,5 +1,5 @@
 import { ApiClient } from "./api.js";
-import { saveConfig, type Config } from "./config.js";
+import { updateConfig, type Config } from "./config.js";
 import type { ModelPrice } from "./pricing.js";
 
 /** How old the saved table may get before a local command asks for a new one. */
@@ -27,7 +27,7 @@ export async function currentPricing(config: Config): Promise<Record<string, Mod
   try {
     const { models } = await new ApiClient(config.host).pricing(TIMEOUT_MS);
     if (!models || Object.keys(models).length === 0) return saved?.models;
-    await saveConfig({ ...config, pricing: { fetchedAt: new Date().toISOString(), models } });
+    await updateConfig({ pricing: { fetchedAt: new Date().toISOString(), models } });
     return models;
   } catch {
     return saved?.models;

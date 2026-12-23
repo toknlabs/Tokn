@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
-import { authorizeUrl, createState, githubEnabled, requestUrl, safeReturnPath } from "@/lib/backend";
+import {
+  authorizeUrl,
+  createState,
+  GITHUB_STATE_COOKIE,
+  GITHUB_STATE_PATH,
+  GITHUB_STATE_SECONDS,
+  githubEnabled,
+  requestUrl,
+  safeReturnPath,
+} from "@/lib/backend";
 import { currentUser } from "@/lib/auth";
 
 /**
@@ -26,5 +35,14 @@ export async function GET(request: Request) {
   const safeNext = safeReturnPath(next) ?? undefined;
 
   const state = createState({ link: user?.id, next: safeNext });
-  return NextResponse.redirect(authorizeUrl(state));
+  const response = NextResponse.redirect(authorizeUrl(state));
+  // Lax, so it comes back on GitHub's redirect; the callback wants this exact state.
+  response.cookies.set(GITHUB_STATE_COOKIE, state, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: GITHUB_STATE_PATH,
+    maxAge: GITHUB_STATE_SECONDS,
+  });
+  return response;
 }

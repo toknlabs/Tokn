@@ -1,12 +1,12 @@
 import { loadConfig } from "../core/config.js";
 import { currentPricing } from "../core/pricing-refresh.js";
 import { NoSessionsError, runScan, toolName, type ScanResult } from "../core/run-scan.js";
-import { unreadable } from "../core/sources/registry.js";
+import { SOURCES, unreadable } from "../core/sources/registry.js";
 import { totalTokens } from "../core/pricing.js";
 import { bold, dim, sym, yellow } from "../ui/ansi.js";
 import { compactNumber, duration, fullNumber, pluralize, shortModel, usd } from "../ui/format.js";
 import { renderTable } from "../ui/table.js";
-import { resolveSince, type ParsedArgs } from "../args.js";
+import { ArgError, resolveSince, type ParsedArgs } from "../args.js";
 
 /** `tokn scan` — read local sessions and report usage without uploading. */
 
@@ -19,7 +19,7 @@ export async function scanCommand(args: ParsedArgs): Promise<number> {
     result = await runScan({
       since: resolveSince(args),
       pricing: await currentPricing(config),
-      only: typeof args.flags.tool === "string" ? [args.flags.tool] : undefined,
+      only: typeof args.flags.tool === "string" ? [sourceId(args.flags.tool)] : undefined,
       quiet: json,
     });
   } catch (error) {
@@ -42,6 +42,13 @@ export async function scanCommand(args: ParsedArgs): Promise<number> {
     `\n  ${dim("Run")} ${bold("tokn sync")} ${dim("to publish to the leaderboard.")}\n\n`,
   );
   return 0;
+}
+
+/** The source `--tool` names. Reports call Claude's usage `claude-code`, so that works too. */
+function sourceId(name: string): string {
+  const id = name === "claude-code" || name === "claude-desktop" ? "claude" : name;
+  if (SOURCES.some((source) => source.id === id)) return id;
+  throw new ArgError(`unknown tool ${name}; one of ${SOURCES.map((source) => source.id).join(", ")}`);
 }
 
 export function renderReport(

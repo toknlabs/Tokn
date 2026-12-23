@@ -14,7 +14,7 @@ import {
   currentUser,
   saveProfile as persistProfile,
 } from "@/lib/auth";
-import { listPasskeys } from "@/lib/backend";
+import { disconnectGithub, githubEnabled, listPasskeys } from "@/lib/backend";
 import { parseLinks, serializeLinks } from "@/lib/links";
 import { billingFromPlans, parsePlans, serializePlans } from "@/lib/plans";
 import {
@@ -82,7 +82,8 @@ async function saveProfile(formData: FormData) {
   // Someone filling this in for the first time has a preferences blob written
   // before the block existed, so turn it on rather than silently not showing
   // what they just typed.
-  if (parsedPlans.length > 0) prefsObject = withBlock(prefsObject, "plans");
+  // Only the first time: later, a hidden section was hidden on purpose.
+  if (parsedPlans.length > 0 && parsePlans(user.plans).length === 0) prefsObject = withBlock(prefsObject, "plans");
 
   const prefs = serializePrefs(prefsObject);
 
@@ -112,13 +113,31 @@ async function saveProfile(formData: FormData) {
   redirect("/account/settings?saved=1");
 }
 
+async function disconnectGithubAction() {
+  "use server";
+  const user = await currentUser();
+  if (!user) redirect("/login?next=/account/settings");
+  const done = await disconnectGithub(user.id);
+  redirect(`/account/settings?github=${done ? "disconnected" : "only-way-in"}`);
+}
+
+const GITHUB_NOTES: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: "github connected" },
+  disconnected: { ok: true, text: "github disconnected" },
+  "only-way-in": {
+    ok: false,
+    text: "github is the only way into this account. Add a passkey first, then disconnect it",
+  },
+};
+
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; error?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string; github?: string }>;
 }) {
   const user = await currentUser();
-  const { saved, error } = await searchParams;
+  const { saved, error, github } = await searchParams;
+  const githubNote = github ? GITHUB_NOTES[github] : undefined;
 
   if (!user) {
     return (
@@ -154,6 +173,11 @@ export default async function SettingsPage({
       </section>
 
       {saved && <div className="notice ok">saved</div>}
+      {githubNote && (
+        <div className={githubNote.ok ? "notice ok" : "notice"} role={githubNote.ok ? undefined : "alert"}>
+          {githubNote.text}
+        </div>
+      )}
       {error && (
         <div className="notice" role="alert">
           {error}
@@ -174,12 +198,12 @@ export default async function SettingsPage({
             <div>
               {locked ? (
                 <p style={{ paddingTop: "0.55rem", fontSize: "0.8125rem" }}>
-                  <span className="sub">tokn.dev/profile/</span>
+                  <span className="sub">toknhq.com/profile/</span>
                   <span className="main">{user.handle}</span>
                 </p>
               ) : (
                 <div className="prefixed">
-                  <span className="prefix">tokn.dev/profile/</span>
+                  <span className="prefix">toknhq.com/profile/</span>
                   <input
                     id="handle"
                     name="handle"
@@ -332,6 +356,28 @@ export default async function SettingsPage({
           </button>
         </div>
       </form>
+      {(user.githubLogin || githubEnabled()) && (
+        <SettingsGroup title="github" note="another way to sign in">
+          {/* Outside the form above: its first submit button is the one Enter
+              presses, and that must stay "save". */}
+          <div className="setting">
+            <div className="setting-label">
+              {user.githubLogin ? `@${user.githubLogin}` : "not connected"}
+            </div>
+            {user.githubLogin ? (
+              <form action={disconnectGithubAction}>
+                <button type="submit" className="btn">disconnect</button>
+              </form>
+            ) : (
+              <div>
+                {/* A plain link: this leaves the site, which client navigation can't. */}
+                <a className="btn" href="/api/auth/github">connect github</a>
+              </div>
+            )}
+          </div>
+        </SettingsGroup>
+      )}
+
       <SettingsGroup title="your data" note="everything this account holds, in a file">
         <p className="micro" style={{ lineHeight: 1.7, marginBottom: "1rem" }}>
           the csv is your usage rows, one per day, tool and model — the numbers behind

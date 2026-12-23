@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "npm run dev --prefix web",
     "build": "npm run build --prefix web",
-    "test": "npm test --prefix backend"
+    "test": "npm test --prefix backend && npm test --prefix cli && npm run test:logos",
+    "test:logos": "node --experimental-strip-types --test pricing/logos.test.ts web/src/lib/logos.test.ts"
   },
   "license": "GPL-3.0-or-later"
 }

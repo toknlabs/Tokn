@@ -137,7 +137,8 @@ const HKDF_INFO = "tokn-oauth-code-v1";
  * The HMAC key codes are signed with.
  *
  * `TOKN_OAUTH_SECRET` when it is set. Otherwise one is derived from the
- * Appwrite API key with HKDF, so a deployment that has never heard of OAuth
+ * database key with HKDF: the retired Appwrite key where a deployment still has
+ * it, the Supabase secret key where that has been cleaned up. That way a deployment that has never heard of OAuth
  * can issue codes with no new configuration. HKDF is one-way, so the codes
  * reveal nothing about the key they came from, and the `info` label keeps this
  * derivation from ever colliding with another use of the same secret.
@@ -149,9 +150,9 @@ export function oauthKey(env: Record<string, string | undefined> = process.env):
   const explicit = env.TOKN_OAUTH_SECRET?.trim();
   if (explicit) return Buffer.from(explicit, "utf8");
 
-  const apiKey = env.APPWRITE_API_KEY?.trim();
+  const apiKey = env.APPWRITE_API_KEY?.trim() || env.SUPABASE_SECRET_KEY?.trim();
   if (!apiKey) {
-    throw new Error("Neither TOKN_OAUTH_SECRET nor APPWRITE_API_KEY is set; cannot sign OAuth codes.");
+    throw new Error("Neither TOKN_OAUTH_SECRET nor SUPABASE_SECRET_KEY is set; cannot sign OAuth codes.");
   }
 
   return Buffer.from(crypto.hkdfSync("sha256", apiKey, Buffer.alloc(0), HKDF_INFO, 32));

@@ -8,6 +8,7 @@ import { Avatar } from "@/components/Avatar";
 import { SETUP_SEEN_COOKIE, SETUP_SEEN_MAX_AGE } from "@/lib/onboarding";
 import { AVATAR_STYLES, type AvatarStyle } from "@/lib/prefs";
 import { Terminal } from "@/components/Terminal";
+import { deviceLabel } from "@/components/Passkeys";
 import {
   ArtWelcome,
   ArtInstall,
@@ -241,7 +242,9 @@ export function Onboarding({
             },
             reducedMotion() ? 500 : LINKED_PAUSE_MS,
           );
-        } else if (data.status === "expired") {
+        } else if (data.status === "expired" && document.visibilityState === "visible") {
+          // A new code retires the old one, so two tabs on this step would keep
+          // replacing each other's. Only the one being looked at asks.
           await refreshCode();
         }
       } catch {
@@ -274,7 +277,7 @@ export function Onboarding({
       const verifyResponse = await fetch("/api/passkeys/register/verify", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(attestation),
+        body: JSON.stringify({ response: attestation, label: deviceLabel() }),
       });
       const verified = await verifyResponse.json();
       if (!verifyResponse.ok) throw new Error(verified.error ?? "that did not work");

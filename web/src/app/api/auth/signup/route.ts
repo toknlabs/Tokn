@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   HANDLE_RE,
+  HandleTakenError,
   createSession,
   createUser,
   findUserByHandle,
@@ -42,7 +43,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "that handle is taken" }, { status: 409 });
   }
 
-  const user = await createUser(handle, password);
+  let user;
+  try {
+    user = await createUser(handle, password);
+  } catch (error) {
+    // Two signups for one handle at once: the unique index picks the winner.
+    if (!(error instanceof HandleTakenError)) throw error;
+    return NextResponse.json({ error: "that handle is taken" }, { status: 409 });
+  }
   const session = await createSession(user.id);
   await setSessionCookie(session.id, session.expiresAt);
 

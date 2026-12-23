@@ -9,7 +9,8 @@ import {
   type Profile,
   type UsageDoc,
 } from "./backend";
-import { shiftDay, today, type DayPoint } from "./stats";
+import { fixtureProfiles, fixtureSnapshotSource, fixturesOn } from "./fixtures";
+import { cachedProfiles, shiftDay, today, type DayPoint } from "./stats";
 
 /**
  * Everything the /stats page shows, from a single pass over the raw rows.
@@ -130,9 +131,59 @@ interface UserAcc extends Bucket {
  */
 const SITE_STATS_TTL_SECONDS = 21_600;
 
-export const siteStats = unstable_cache(computeSiteStats, ["site-stats"], {
+const cachedSiteStats = unstable_cache(computeSiteStats, ["site-stats", "by-id"], {
   revalidate: SITE_STATS_TTL_SECONDS,
 });
+
+/**
+ * The cached figures with today's names on them.
+ *
+ * The scan is too dear to repeat whenever a profile changes, but someone who
+ * goes private, renames or deletes their account must not stay named here for
+ * six hours. So the scan keeps account ids, with runners-up, and the handles
+ * come from the profile list, which every profile change clears.
+ */
+export async function siteStats(windowDays = 30): Promise<SiteStats> {
+  const [{ records, recentSyncs, ...stats }, profiles] = await Promise.all([
+    fixturesOn() ? computeSiteStats(windowDays) : cachedSiteStats(windowDays),
+    cachedProfiles(),
+  ]);
+  const handleOf = handleLookup(profiles);
+  const first = (ranked: Contender[]): Highlight | null => {
+    for (const { userId, ...highlight } of ranked) {
+      const handle = handleOf(userId);
+      if (handle) return { handle, ...highlight };
+    }
+    return null;
+  };
+
+  return {
+    ...stats,
+    records: {
+      biggestDay: first(records.biggestDay),
+      mostRequests: first(records.mostRequests),
+      mostModels: first(records.mostModels),
+    },
+    recentSyncs: recentSyncs
+      .flatMap(({ userId, at }) => {
+        const handle = handleOf(userId);
+        return handle ? [{ handle, at }] : [];
+      })
+      .slice(0, RECENT_SYNCS),
+  };
+}
+
+const RECENT_SYNCS = 8;
+/** How many accounts the scan keeps per list, so a few can drop out. */
+const SPARES = 24;
+
+/** Someone in the running for a record, by account rather than by name. */
+type Contender = { userId: string } & Omit<Highlight, "handle">;
+
+type StoredSiteStats = Omit<SiteStats, "records" | "recentSyncs"> & {
+  records: Record<keyof SiteStats["records"], Contender[]>;
+  recentSyncs: { userId: string; at: string }[];
+};
 
 /**
  * Rows past which a scan is no longer an acceptable way to build this page.
@@ -145,10 +196,10 @@ export const siteStats = unstable_cache(computeSiteStats, ["site-stats"], {
  */
 const SCAN_ROW_WARNING = 25_000;
 
-async function computeSiteStats(windowDays = 30): Promise<SiteStats> {
+async function computeSiteStats(windowDays: number): Promise<StoredSiteStats> {
   const [usage, profiles] = await Promise.all([
-    listAllUsage(),
-    listAllProfiles(),
+    fixturesOn() ? fixtureSnapshotSource().usage : listAllUsage(),
+    fixturesOn() ? fixtureProfiles() : listAllProfiles(),
   ]);
 
   if (usage.length > SCAN_ROW_WARNING) {
@@ -301,18 +352,16 @@ async function computeSiteStats(windowDays = 30): Promise<SiteStats> {
       .sort((a, b) => b.cost - a.cost),
 
     records: {
-      biggestDay: biggestUserDay(userDays, handleOf),
+      biggestDay: biggestUserDays(userDays, handleOf),
       mostRequests: best(perUser, handleOf, (user) => user.requests),
       mostModels: best(perUser, handleOf, (user) => user.models.size),
     },
 
     recentSyncs: [...perUser.entries()]
-      .flatMap(([userId, user]) => {
-        const handle = handleOf(userId);
-        return handle ? [{ handle, at: user.lastSync }] : [];
-      })
+      .filter(([userId]) => handleOf(userId))
+      .map(([userId, user]) => ({ userId, at: user.lastSync }))
       .sort((a, b) => b.at.localeCompare(a.at))
-      .slice(0, 8),
+      .slice(0, SPARES),
   };
 }
 
@@ -356,35 +405,29 @@ function add(
   map.set(key, entry);
 }
 
-function biggestUserDay(
+/** Each person's best day, biggest first. One each, so the spares are other people. */
+function biggestUserDays(
   userDays: Map<string, number>,
   handleOf: (userId: string) => string | null,
-): Highlight | null {
-  let best: Highlight | null = null;
-
+): Contender[] {
+  const byUser = new Map<string, Contender>();
   for (const [key, cost] of userDays) {
     const [userId, day] = key.split(" ") as [string, string];
-    const handle = handleOf(userId);
-    if (!handle) continue;
-    if (!best || cost > best.value) best = { handle, value: cost, detail: day };
+    if (!handleOf(userId)) continue;
+    const held = byUser.get(userId);
+    if (!held || cost > held.value) byUser.set(userId, { userId, value: cost, detail: day });
   }
-
-  return best;
+  return topOf([...byUser.values()]);
 }
 
 function best(
   perUser: Map<string, UserAcc>,
   handleOf: (userId: string) => string | null,
   score: (user: UserAcc) => number,
-): Highlight | null {
-  let top: Highlight | null = null;
-
-  for (const [userId, user] of perUser) {
-    const handle = handleOf(userId);
-    if (!handle) continue;
-    const value = score(user);
-    if (!top || value > top.value) top = { handle, value };
-  }
-
-  return top;
+): Contender[] {
+  return topOf(
+    [...perUser].filter(([userId]) => handleOf(userId)).map(([userId, user]) => ({ userId, value: score(user) })),
+  );
 }
+
+const topOf = (all: Contender[]): Contender[] => all.sort((a, b) => b.value - a.value).slice(0, SPARES);

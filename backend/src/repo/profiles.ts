@@ -16,6 +16,11 @@ export const HANDLE_RE = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{1,23}$/;
  */
 export const HANDLE_CHANGE_LIMIT = 2;
 
+/** Accounts made through GitHub hold a placeholder no password can match. */
+export function hasPassword(profile: Pick<Profile, "passwordHash">): boolean {
+  return profile.passwordHash.startsWith("scrypt$");
+}
+
 export function handleChangesLeft(profile: Pick<Profile, "handleChanges">): number {
   return Math.max(0, HANDLE_CHANGE_LIMIT - (profile.handleChanges ?? 0));
 }
@@ -238,37 +243,35 @@ export async function listAllProfiles(): Promise<Profile[]> {
 export async function deleteAccount(userId: string): Promise<{ removed: Record<string, number> }> {
   const removed: Record<string, number> = {};
 
-  const purge = async (collection: string): Promise<void> => {
-    let count = 0;
-    for (;;) {
-      const page = await db().listDocuments(DB_ID, collection, [
-        Query.equal("userId", userId),
-        Query.limit(PROFILE_PAGE),
-      ]);
-      if (page.documents.length === 0) break;
-
-      for (const doc of page.documents) {
-        await db().deleteDocument(DB_ID, collection, doc.$id).catch(() => {});
-        count++;
-      }
-      if (page.documents.length < PROFILE_PAGE) break;
-    }
-    removed[collection] = count;
+  // A failed delete stops the whole thing, so the account survives to retry.
+  const purge = async (collection: string, query = Query.equal("userId", userId)): Promise<void> => {
+    removed[collection] = (await db().deleteDocuments(DB_ID, collection, [query])).total;
+  };
+  // Tables provisioned later than the rest: an install without one has nothing
+  // to remove there, and that must not stop the account being erased.
+  const purgeIfPresent = async (...args: Parameters<typeof purge>): Promise<void> => {
+    await purge(...args).catch((error) => {
+      if (!isNotFound(error)) throw error;
+    });
   };
 
   await purge("usage_daily");
-  // Provisioned later than the rest; an install without it has nothing to
-  // remove there, and that must not stop the account being erased.
-  await purge("agent_daily").catch((error) => {
-    if (!isNotFound(error)) throw error;
-  });
+  await purgeIfPresent("agent_daily");
+  // Its handle is unique, so a row left behind would keep the Cursor profile
+  // "taken" for good.
+  await purgeIfPresent("cursor_links");
+  await purgeIfPresent("friendships", Query.or([Query.equal("userA", userId), Query.equal("userB", userId)]));
+  await purgeIfPresent("passkeys");
   await purge("devices");
   await purge("link_codes");
   await purge("sessions");
 
-  // The rollup is keyed by user id rather than carrying a userId field query,
-  // so it is removed directly.
-  await db().deleteDocument(DB_ID, "user_totals", totalsRowId(userId)).catch(() => {});
+  // The rollup is addressed by its own id. None yet means the account never synced.
+  await db()
+    .deleteDocument(DB_ID, "user_totals", totalsRowId(userId))
+    .catch((error) => {
+      if (!isNotFound(error)) throw error;
+    });
   removed.user_totals = 1;
 
   await db().deleteDocument(DB_ID, "profiles", userId);

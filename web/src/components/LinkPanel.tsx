@@ -92,6 +92,9 @@ export function LinkPanel({
         if (data.status === "linked") {
           setLinked(data.device ?? {});
           router.refresh();
+        } else if (data.status === "expired") {
+          // Retired early, by a newer code from another tab.
+          setExpiresAt(new Date(0).toISOString());
         }
       } catch {
         // A dropped poll is harmless; the next tick tries again.

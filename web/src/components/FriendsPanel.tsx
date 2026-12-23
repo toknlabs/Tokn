@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { ModelName } from "@/components/BrandLogo";
@@ -65,7 +65,9 @@ export function FriendsPanel() {
   const [friends, setFriends] = useState<Person[]>([]);
   const [incoming, setIncoming] = useState<Person[]>([]);
   const [outgoing, setOutgoing] = useState<Person[]>([]);
-  const [board, setBoard] = useState<BoardRow[]>([]);
+  // The rows with the metric they were asked for: `metric` changes on the
+  // click, a moment before the new figures arrive.
+  const [board, setBoard] = useState<{ rows: BoardRow[]; metric: Metric }>({ rows: [], metric: "cost" });
   const [metric, setMetric] = useState<Metric>("cost");
   const [window, setWindow] = useState<Window>("all");
 
@@ -74,26 +76,36 @@ export function FriendsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    const [listRes, boardRes] = await Promise.all([
+    const request = ++latest.current;
+    const responses = await Promise.all([
       fetch("/api/friends", { cache: "no-store" }),
       fetch(`/api/friends/board?window=${window}&metric=${metric}`, { cache: "no-store" }),
-    ]);
+    ]).catch(() => null);
+    // A newer choice is already on its way; this answer is for the old one.
+    if (request !== latest.current) return;
+    if (!responses?.every((response) => response.ok)) {
+      setLoadFailed(true);
+      setLoaded(true);
+      return;
+    }
+    const [listRes, boardRes] = responses as [Response, Response];
+    setLoadFailed(false);
 
-    if (listRes.ok) {
-      const data = (await listRes.json()) as {
-        friends: Person[];
-        incoming: Person[];
-        outgoing: Person[];
-      };
-      setFriends(data.friends);
-      setIncoming(data.incoming);
-      setOutgoing(data.outgoing);
-    }
-    if (boardRes.ok) {
-      setBoard(((await boardRes.json()) as { entries: BoardRow[] }).entries);
-    }
+    const data = (await listRes.json()) as {
+      friends: Person[];
+      incoming: Person[];
+      outgoing: Person[];
+    };
+    const { entries } = (await boardRes.json()) as { entries: BoardRow[] };
+    if (request !== latest.current) return;
+    setFriends(data.friends);
+    setIncoming(data.incoming);
+    setOutgoing(data.outgoing);
+    setBoard({ rows: entries, metric });
     setLoaded(true);
   }, [metric, window]);
 
@@ -251,7 +263,11 @@ export function FriendsPanel() {
 
         {!loaded ? (
           <p className="micro">loading…</p>
-        ) : board.length <= 1 ? (
+        ) : loadFailed ? (
+          <p className="micro" role="alert">
+            Could not load your friends. Reload the page to try again.
+          </p>
+        ) : board.rows.length <= 1 ? (
           <p className="micro" style={{ lineHeight: 1.75 }}>
             Nobody here yet. Add someone by handle above and this becomes a board of just the two
             of you.
@@ -266,7 +282,7 @@ export function FriendsPanel() {
             }}
           >
             <tbody>
-              {board.map((row) => (
+              {board.rows.map((row) => (
                 <tr key={row.userId}>
                   <td className="sub" style={{ padding: "0.42rem 0", width: "2.2rem" }}>
                     {row.rank}
@@ -298,7 +314,7 @@ export function FriendsPanel() {
                     )}
                   </td>
                   <td style={{ textAlign: "right", width: "6rem" }}>
-                    {row.lastSyncAt ? format(row.value, metric) : <span className="sub">—</span>}
+                    {row.lastSyncAt ? format(row.value, board.metric) : <span className="sub">—</span>}
                   </td>
                 </tr>
               ))}

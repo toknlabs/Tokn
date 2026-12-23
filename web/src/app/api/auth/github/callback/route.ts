@@ -1,12 +1,15 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   exchangeCode,
+  GITHUB_STATE_COOKIE,
+  GITHUB_STATE_PATH,
   GithubError,
   safeReturnPath,
   signInWithGithub,
   verifyState,
 } from "@/lib/backend";
-import { createSession, setSessionCookie } from "@/lib/auth";
+import { createSession, currentUser, setSessionCookie } from "@/lib/auth";
 import { profilesChanged } from "@/lib/board-cache";
 
 /**
@@ -38,8 +41,20 @@ export async function GET(request: Request) {
 
   // Proves the flow started here, and carries whether this is a link or a
   // sign-in. An unsigned or stale state is refused.
-  const state = verifyState(params.get("state") ?? undefined);
+  const raw = params.get("state");
+  const jar = await cookies();
+  const started = jar.get(GITHUB_STATE_COOKIE)?.value;
+  jar.delete({ name: GITHUB_STATE_COOKIE, path: GITHUB_STATE_PATH });
+
+  // The signature says this server made the state; the cookie says this
+  // browser is the one it was made for.
+  const state = raw && raw === started ? verifyState(raw) : null;
   if (!state) return fail(request, "that sign-in link expired — please try again");
+
+  // Connecting GitHub to an account needs that account still signed in here.
+  if (state.link && (await currentUser())?.id !== state.link) {
+    return fail(request, "sign in again to connect GitHub");
+  }
 
   let result;
   try {
@@ -67,7 +82,7 @@ export async function GET(request: Request) {
   // like an email sign-up does.
   const next = safeReturnPath(state.next);
   const destination = state.link
-    ? "/settings?github=connected"
+    ? "/account/settings?github=connected"
     : result.created
       ? next
         ? `/welcome?next=${encodeURIComponent(next)}`

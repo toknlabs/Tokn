@@ -8,7 +8,8 @@ import { localDay, newestMtime, num, type CollectOptions, type Source, type Sour
 /**
  * OpenAI Codex CLI.
  *
- * Codex writes rollout transcripts to `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`.
+ * Codex writes rollout transcripts to `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`,
+ * and moves archived ones to `~/.codex/archived_sessions`.
  * Token accounting arrives as an `event_msg` whose payload type is `token_count`,
  * carrying a cumulative `total_token_usage` and a per-turn `last_token_usage`.
  *
@@ -20,8 +21,13 @@ import { localDay, newestMtime, num, type CollectOptions, type Source, type Sour
  * `turn_context` (or `session_meta`), so we track the most recent one seen.
  */
 
-function sessionsDir(): string {
-  return path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex"), "sessions");
+/** Archiving a session in Codex moves its transcript to the second folder. */
+async function transcripts(): Promise<string[]> {
+  const home = process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex");
+  const live = await listTranscripts(path.join(home, "sessions"));
+  const names = new Set(live.map((file) => path.basename(file)));
+  const archived = await listTranscripts(path.join(home, "archived_sessions"));
+  return [...live, ...archived.filter((file) => !names.has(path.basename(file)))];
 }
 
 async function listTranscripts(dir: string, depth = 0): Promise<string[]> {
@@ -78,24 +84,25 @@ export const codexSource: Source = {
   name: "Codex CLI",
 
   async detect(): Promise<SourceAvailability> {
-    const files = await listTranscripts(sessionsDir());
+    const files = await transcripts();
     return files.length > 0 ? { state: "ready" } : { state: "absent" };
   },
 
   async lastActivity(): Promise<number> {
-    return newestMtime(await listTranscripts(sessionsDir()));
+    return newestMtime(await transcripts());
   },
 
   async collect(options: CollectOptions) {
     const events: UsageEvent[] = [];
     const stats = { events: 0, duplicates: 0, failures: 0, detail: undefined as string | undefined };
 
-    const files = await listTranscripts(sessionsDir());
+    const files = await transcripts();
     if (files.length === 0) return { events, stats };
 
+    const seen = new Set<string>();
     for (const file of files) {
       try {
-        await readTranscript(file, events, options);
+        stats.duplicates += await readTranscript(file, events, options, seen);
       } catch {
         stats.failures++;
       }
@@ -114,7 +121,10 @@ async function readTranscript(
   file: string,
   events: UsageEvent[],
   options: CollectOptions,
-): Promise<void> {
+  /** Readings already counted, so a transcript that copies another adds nothing. */
+  seen: Set<string>,
+): Promise<number> {
+  let duplicates = 0;
   let model = "";
   let fallbackTotal: { usage: TokenUsage; timestamp: string } | null = null;
   let sawPerTurn = false;
@@ -158,6 +168,14 @@ async function readTranscript(
     const perTurn = info.last_token_usage;
     if (perTurn && (num(perTurn.input_tokens) > 0 || num(perTurn.output_tokens) > 0)) {
       sawPerTurn = true;
+      if (total !== null && record.timestamp) {
+        const reading = `${record.timestamp}|${total}`;
+        if (seen.has(reading)) {
+          duplicates++;
+          return;
+        }
+        seen.add(reading);
+      }
       if (!options.since || day >= options.since) {
         events.push(toEvent(model, perTurn, day, timestamp));
       }
@@ -178,6 +196,7 @@ async function readTranscript(
       events.push(toEvent(model, total.usage, day, total.timestamp));
     }
   }
+  return duplicates;
 }
 
 function toEvent(model: string, usage: TokenUsage, day: string, timestamp: string): UsageEvent {

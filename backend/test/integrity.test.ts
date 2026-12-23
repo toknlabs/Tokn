@@ -162,3 +162,10 @@ test("a profile's model list shows one line per model, not per spelling", () => 
   assert.equal(summary.byModel[0]?.model, "claude-opus-5-5");
   assert.equal(summary.byModel[0]?.costUsd, 11_140.53);
 });
+
+test("fast mode raises cache rates by the same factor as input", async () => {
+  const fastPrices = { quick: { input: 4, output: 20, cacheRead: 0.5, cacheWrite: 5, fast: { input: 8, output: 40 } } };
+  const cached = { input: 0, cacheRead: 1_000_000, cacheWrite5m: 1_000_000, cacheWrite1h: 1_000_000 };
+  const result = await assess([row("quick", { ...cached, fast: true })], { prices: fastPrices });
+  assert.equal(result.rows[0]?.costUsd, 1 + 10 + 16);
+});

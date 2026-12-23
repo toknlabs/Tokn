@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -56,7 +57,31 @@ export function schedulerKind(): SchedulerKind {
  */
 function selfPaths(): { node: string; script: string } {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  return { node: process.execPath, script: path.resolve(here, "..", "index.js") };
+  return { node: stableNode(process.execPath), script: path.resolve(here, "..", "index.js") };
+}
+
+/**
+ * Homebrew runs node from a folder named for its version, which the next
+ * upgrade deletes, and the job with it. Its `opt` link follows upgrades.
+ */
+export function stableNode(execPath: string, exists: (file: string) => boolean = existsSync): string {
+  const [, prefix, formula] = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(execPath) ?? [];
+  const linked = `${prefix}/opt/${formula}/bin/node`;
+  return prefix !== undefined && exists(linked) ? linked : execPath;
+}
+
+/**
+ * Settings the job has to be told, because it starts without the shell's
+ * environment. `TOKN_TOKEN` is left out on purpose: it would put a credential
+ * in a plain file.
+ */
+const PASSED_ON = ["TOKN_CONFIG_DIR", "TOKN_HOST", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_DATA_HOME"];
+
+function jobEnvironment(): [string, string][] {
+  return PASSED_ON.flatMap((name): [string, string][] => {
+    const value = process.env[name];
+    return value ? [[name, value]] : [];
+  });
 }
 
 /**
@@ -119,9 +144,10 @@ function xmlEscape(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function plist(options: {
+export function plist(options: {
   label: string;
   args: string[];
+  env?: [string, string][];
   interval?: number;
   calendar?: { hour: number; minute: number };
   watch?: string[];
@@ -148,6 +174,14 @@ function plist(options: {
         `\n  </array>\n`
       : "";
 
+  const env = options.env?.length
+    ? `  <key>EnvironmentVariables</key>\n  <dict>\n` +
+      options.env
+        .map(([name, value]) => `    <key>${name}</key><string>${xmlEscape(value)}</string>\n`)
+        .join("") +
+      `  </dict>\n`
+    : "";
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -158,7 +192,7 @@ function plist(options: {
   <array>
 ${args}
   </array>
-${interval}${calendar}${watch}  <key>RunAtLoad</key>
+${env}${interval}${calendar}${watch}  <key>RunAtLoad</key>
   <false/>
   <key>ProcessType</key>
   <string>Background</string>
@@ -194,6 +228,7 @@ async function installLaunchd(intervalMinutes: number): Promise<InstallResult> {
       label: PERIODIC_LABEL,
       body: plist({
         label: PERIODIC_LABEL,
+        env: jobEnvironment(),
         args: [node, script, "autosync"],
         interval: intervalMinutes * 60,
         watch,
@@ -203,6 +238,7 @@ async function installLaunchd(intervalMinutes: number): Promise<InstallResult> {
       label: DAILY_LABEL,
       body: plist({
         label: DAILY_LABEL,
+        env: jobEnvironment(),
         // --daily bypasses the throttle so the day always closes on fresh
         // figures, even if a periodic run happened minutes earlier.
         args: [node, script, "autosync", "--daily"],
@@ -274,21 +310,38 @@ async function systemctl(args: string[]): Promise<void> {
   }
 }
 
-async function installSystemd(intervalMinutes: number): Promise<InstallResult> {
-  const { node, script } = selfPaths();
-  const dir = systemdDir();
-  await fs.mkdir(dir, { recursive: true });
+/** A quoted word in a unit file, where `%` is a specifier and spaces separate. */
+function unitQuote(value: string): string {
+  return `"${value.replace(/[\\"]/g, "\\$&").replace(/%/g, "%%")}"`;
+}
 
-  const service = (name: string, args: string) => `[Unit]
+export function serviceUnit(
+  name: string,
+  command: string[],
+  env: [string, string][] = [],
+): string {
+  const variables = env.map(([key, value]) => `Environment=${unitQuote(`${key}=${value}`)}\n`).join("");
+  // Only the command line expands `$`.
+  const words = command.map((word) => unitQuote(word).replace(/\$/g, "$$$$"));
+  return `[Unit]
 Description=tokn ${name}
 
 [Service]
 Type=oneshot
 Nice=5
-ExecStart=${node} ${script} autosync${args}
+${variables}ExecStart=${words.join(" ")}
 `;
+}
 
-  await fs.writeFile(path.join(dir, "tokn-autosync.service"), service("periodic sync", ""));
+async function installSystemd(intervalMinutes: number): Promise<InstallResult> {
+  const { node, script } = selfPaths();
+  const dir = systemdDir();
+  await fs.mkdir(dir, { recursive: true });
+
+  const service = (name: string, ...args: string[]) =>
+    serviceUnit(name, [node, script, "autosync", ...args], jobEnvironment());
+
+  await fs.writeFile(path.join(dir, "tokn-autosync.service"), service("periodic sync"));
   await fs.writeFile(
     path.join(dir, "tokn-autosync.timer"),
     `[Unit]
@@ -304,7 +357,7 @@ WantedBy=timers.target
 `,
   );
 
-  await fs.writeFile(path.join(dir, "tokn-daily.service"), service("daily close", " --daily"));
+  await fs.writeFile(path.join(dir, "tokn-daily.service"), service("daily close", "--daily"));
   await fs.writeFile(
     path.join(dir, "tokn-daily.timer"),
     `[Unit]

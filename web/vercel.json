@@ -4,5 +4,8 @@
   "installCommand": "npm install && npm install --prefix ../backend",
   "buildCommand": "npm run build",
   "outputDirectory": ".next",
-  "crons": [{ "path": "/api/cron/refresh-pricing", "schedule": "15 6 * * *" }]
+  "crons": [
+    { "path": "/api/cron/refresh-pricing", "schedule": "15 6 * * *" },
+    { "path": "/api/cron/refresh-cursor", "schedule": "45 6 * * *" }
+  ]
 }

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { ApiClient, ApiError } from "../core/api.js";
-import { loadConfig, resolveToken, saveConfig } from "../core/config.js";
+import { loadConfig, resolveToken, saveConfig, updateConfig } from "../core/config.js";
 import { runScan, NoSessionsError } from "../core/run-scan.js";
 import { totalTokens } from "../core/pricing.js";
 import { toSyncRows } from "../core/aggregate.js";
@@ -50,6 +50,7 @@ export async function setupCommand(args: ParsedArgs): Promise<number> {
   /* ------------------------------------------------------ 1. what is here */
 
   const spinner = new Spinner().start("Looking for AI tools…");
+  const scanStarted = new Date().toISOString();
   let result;
   try {
     result = await runScan({ pricing: config.pricing?.models, quiet: true });
@@ -210,7 +211,7 @@ export async function setupCommand(args: ParsedArgs): Promise<number> {
       out.write(`             ${dim("how many requests, how many tokens, what it cost")}\n`);
       out.write(`             ${dim("your time zone and tokn's version, so days line up")}\n`);
       out.write(`  ${dim("Never")}      ${dim("your prompts, your code, file paths or project names")}\n\n`);
-      out.write(`  ${gray("tokn sync --dry-run")} ${dim("prints the exact payload first.")}\n`);
+      out.write(`  ${gray("tokn sync --dry-run")} ${dim("shows the totals without sending them.")}\n`);
 
       const publish = await confirmChoice(
         `Send ${fullNumber(rows.length)} ${pluralize(rows.length, "daily total")} now?`,
@@ -231,9 +232,8 @@ export async function setupCommand(args: ParsedArgs): Promise<number> {
           });
           sync.clearAndStop();
 
-          await saveConfig({
-            ...fresh,
-            lastSyncAt: new Date().toISOString(),
+          await updateConfig({
+            lastSyncAt: scanStarted,
             lastSyncRows: response.accepted,
           });
 
@@ -256,7 +256,7 @@ export async function setupCommand(args: ParsedArgs): Promise<number> {
     return 0;
   } catch (error) {
     if (error instanceof PromptCancelledError) {
-      out.write(`\n  ${dim("Stopped. Nothing was changed.")}\n\n`);
+      out.write(`\n  ${dim("Stopped. Anything already set up is kept; run")} ${gray("tokn setup")} ${dim("to carry on.")}\n\n`);
       return 130;
     }
     throw error;
@@ -297,7 +297,7 @@ async function runLink(host: string): Promise<boolean> {
       const { token, user } = await new ApiClient(config.host).link(code);
       spinner.clearAndStop();
 
-      await saveConfig({ ...config, token, user, linkedAt: new Date().toISOString() });
+      await saveConfig({ ...config, token, user, linkedAt: new Date().toISOString() }, { keepHost: true });
       out.write(`\n  ${green(sym.tick)} Linked as ${bold(`@${user.handle}`)}\n`);
       return true;
     } catch (error) {

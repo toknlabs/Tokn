@@ -7,6 +7,7 @@ import {
   type Profile,
   type UsageDoc,
 } from "./backend";
+import { AI_EVENTS, matchModel } from "./ai-events";
 
 /**
  * Placeholder data for looking at pages without a database. Development only.
@@ -43,6 +44,16 @@ interface Person {
   links?: string[];
   /** Days since the last activity, to give some people a broken streak. */
   idleFor?: number;
+  /** Share of usage per tool. Without it: `eaon` and the rest through Claude Code. */
+  tools?: Record<string, number>;
+  /** Let each model's weight rise and fall over the months, so the go-to changes hands. */
+  drift?: boolean;
+  /**
+   * The days a model was in use, first and last, either end open. A model
+   * starts the day after it launched and fades out once its successor lands,
+   * so the /2026 timeline has real launches to line up against.
+   */
+  windows?: Record<string, [string | null, string | null]>;
 }
 
 const CAST: Person[] = [
@@ -125,6 +136,42 @@ const CAST: Person[] = [
     scale: 10_000_000,
     models: ["claude-opus-4-8", "claude-sonnet-4-6"],
   },
+  {
+    handle: "kai",
+    name: "Kai Moreno",
+    bio: "four labs, one terminal",
+    joinedDaysAgo: 400,
+    activity: 0.74,
+    eaon: 0,
+    scale: 16_000_000,
+    models: [
+      "claude-opus-4-8",
+      "gpt-5.5",
+      "gemini-3-pro",
+      "claude-sonnet-4-6",
+      "grok-4",
+      "deepseek-v4-flash",
+      "claude-opus-4-5",
+      "claude-opus-4-6",
+      "claude-opus-5-5",
+      "gpt-6.1-sol",
+      "gemini-4-argon",
+    ],
+    tools: { "claude-code": 0.55, codex: 0.3, "gemini-cli": 0.15 },
+    drift: true,
+    windows: {
+      "claude-opus-4-5": [null, "2026-02-14"],
+      "claude-opus-4-6": ["2026-02-06", "2026-06-05"],
+      "claude-opus-4-8": ["2026-05-29", "2026-09-30"],
+      "claude-opus-5-5": ["2026-09-24", null],
+      "claude-sonnet-4-6": ["2026-02-18", null],
+      "gpt-5.5": ["2026-04-23", "2026-10-06"],
+      "gpt-6.1-sol": ["2026-10-02", null],
+      "gemini-3-pro": [null, "2026-10-24"],
+      "gemini-4-argon": ["2026-10-14", null],
+      "deepseek-v4-flash": ["2026-04-29", null],
+    },
+  },
 ];
 
 /** USD per million tokens, near enough for placeholder figures. */
@@ -132,7 +179,38 @@ const RATE: Record<string, { input: number; output: number; read: number; write:
   "claude-opus-4-8": { input: 5, output: 25, read: 0.5, write: 6.25 },
   "claude-sonnet-4-6": { input: 3, output: 15, read: 0.3, write: 3.75 },
   "claude-haiku-4-5": { input: 1, output: 5, read: 0.1, write: 1.25 },
+  "gpt-5.5": { input: 1.25, output: 10, read: 0.125, write: 1.25 },
+  "gemini-3-pro": { input: 2, output: 12, read: 0.2, write: 2 },
+  "grok-4": { input: 3, output: 15, read: 0.75, write: 3 },
+  "deepseek-v4-flash": { input: 0.3, output: 1.2, read: 0.03, write: 0.3 },
+  "claude-opus-4-5": { input: 5, output: 25, read: 0.5, write: 6.25 },
+  "claude-opus-4-6": { input: 5, output: 25, read: 0.5, write: 6.25 },
+  "claude-opus-5-5": { input: 4, output: 20, read: 0.4, write: 5 },
+  "gpt-6.1-sol": { input: 2, output: 10, read: 0.2, write: 2 },
+  "gemini-4-argon": { input: 2, output: 10, read: 0.2, write: 2 },
 };
+
+/** The day a model launched, when `AI_EVENTS` knows it. */
+const launches = new Map<string, string | null>();
+function launchOf(model: string): string | null {
+  if (!launches.has(model)) {
+    const event = Object.values(AI_EVENTS)
+      .flat()
+      .find((item) => matchModel(item, model));
+    launches.set(model, event?.day ?? null);
+  }
+  return launches.get(model)!;
+}
+
+/** Whether `model` was in use on `day`: never before it launched, and only inside the person's windows. */
+function inUse(person: Person, model: string, day: string): boolean {
+  const launch = launchOf(model);
+  if (launch && day < launch) return false;
+  const window = person.windows?.[model];
+  if (!window) return true;
+  const [from, to] = window;
+  return (!from || day >= from) && (!to || day <= to);
+}
 
 /** Small seeded generator, so every reload draws the same people. */
 function random(seed: string): () => number {
@@ -215,12 +293,28 @@ function build(): Built {
       const ramp = Math.min(1, (person.joinedDaysAgo - offset + 20) / 120);
       const volume = person.scale * ramp * (0.25 + rand() * 1.5);
 
-      for (const tool of ["eaon", "claude-code"]) {
-        const share = tool === "eaon" ? person.eaon : 1 - person.eaon;
+      const toolShares = person.tools ?? { eaon: person.eaon, "claude-code": 1 - person.eaon };
+      for (const [tool, share] of Object.entries(toolShares)) {
         if (share <= 0) continue;
 
+        // With drift, each model rides a slow wave out of phase with the
+        // others, so the lead changes hands over the year.
+        const raw = person.models.map((model, index) => {
+          if (!inUse(person, model, day)) return 0;
+          return person.drift
+            ? (index === 0 ? 0.3 : 0.7 / (person.models.length - 1)) *
+                Math.max(0.05, 1 + 0.95 * Math.sin((2 * Math.PI * offset) / 210 + index * 1.9))
+            : index === 0
+              ? 0.7
+              : 0.3 / Math.max(1, person.models.length - 1);
+        });
+        // With windows, the day's volume is shared by the models in use that day.
+        // Without, a model that hasn't launched yet just leaves its share out.
+        const total = raw.reduce((sum, weight) => sum + weight, 0);
+        const scaleBy = person.windows && total > 0 ? 1 / total : 1;
+
         person.models.forEach((model, index) => {
-          const weight = index === 0 ? 0.7 : 0.3 / Math.max(1, person.models.length - 1);
+          const weight = raw[index]! * scaleBy;
           const tokens = Math.round(volume * share * weight * (0.6 + rand() * 0.8));
           if (tokens < 1000) return;
 

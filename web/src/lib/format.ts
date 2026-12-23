@@ -30,8 +30,10 @@ const UNITS = [
 export function compact(value: number): string {
   if (!Number.isFinite(value)) return "0";
   const abs = Math.abs(value);
-  for (const unit of UNITS) {
-    if (abs >= unit.at) {
+  for (const [index, unit] of UNITS.entries()) {
+    // 999,950 rounds up to a thousand of its unit, so it reads as 1.0M, not 1000K.
+    const floor = index < UNITS.length - 1 ? unit.at * 0.9995 : unit.at;
+    if (abs >= floor) {
       const scaled = value / unit.at;
       // 9.4m reads better than 9m; 94m does not need the decimal.
       return `${scaled >= 100 ? Math.round(scaled) : scaled.toFixed(1)}${unit.suffix}`;

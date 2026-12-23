@@ -71,7 +71,7 @@ export async function linkCommand(args: ParsedArgs): Promise<number> {
       token,
       user,
       linkedAt: new Date().toISOString(),
-    });
+    }, { keepHost: true });
 
     const who = user.handle ? `@${user.handle}` : (user.name ?? "your account");
     out.write(`\n  ${green(sym.tick)} Linked as ${bold(who)}\n\n`);

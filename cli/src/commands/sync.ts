@@ -1,5 +1,5 @@
 import { ApiClient, ApiError, type SyncResponse } from "../core/api.js";
-import { loadConfig, resolveToken, saveConfig } from "../core/config.js";
+import { loadConfig, resolveToken, updateConfig } from "../core/config.js";
 import { toSyncRows } from "../core/aggregate.js";
 import { NoSessionsError, runScan } from "../core/run-scan.js";
 import { bold, dim, green, sym, yellow } from "../ui/ansi.js";
@@ -35,6 +35,9 @@ export async function syncCommand(args: ParsedArgs): Promise<number> {
   // which is what makes a full scan the safe default.
   const since = resolveSince(args);
 
+  // The sync counts from here: anything written while the scan runs may have
+  // been missed, and the background job skips work older than `lastSyncAt`.
+  const scanStarted = new Date().toISOString();
   let result;
   try {
     result = await runScan({ pricing, since });
@@ -79,12 +82,9 @@ export async function syncCommand(args: ParsedArgs): Promise<number> {
     // before uploading is already behind. Save the one that knows it.
     const latest = response.newlyPriced ? await refreshPricing(client, pricing) : pricing;
 
-    await saveConfig({
-      ...config,
-      pricing: latest
-        ? { fetchedAt: new Date().toISOString(), models: latest }
-        : config.pricing,
-      lastSyncAt: new Date().toISOString(),
+    await updateConfig({
+      ...(latest ? { pricing: { fetchedAt: new Date().toISOString(), models: latest } } : {}),
+      lastSyncAt: scanStarted,
       lastSyncRows: rows.length,
     });
 

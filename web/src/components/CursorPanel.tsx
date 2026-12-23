@@ -51,6 +51,7 @@ const PROBLEMS: Record<string, string> = {
   "screenshot-size": "that screenshot is over 4 MB. Crop it to the profile and try again",
   "agent-off": "reading screenshots isn't switched on here. Paste the address instead",
   "screenshot-unreadable": "the agent couldn't read that screenshot. Paste the address instead",
+  "screenshot-limit": "that's ten screenshots this hour. Paste the address instead, or try again later",
   "not-cursor": "that doesn't look like a Cursor profile, or its @handle isn't in the picture",
   failed: "something went wrong saving that on our side. Nothing changed; try again in a minute",
 };

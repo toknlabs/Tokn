@@ -137,7 +137,8 @@ export async function dashboardCommand(args: ParsedArgs): Promise<number> {
     return 0;
   }
 
-  const auto = await schedulerInstalled();
+  // Turned on without a scheduled job still syncs, from the Claude Code hook.
+  const auto = config.autosync?.enabled ?? (await schedulerInstalled());
   const synced = config.lastSyncAt ? relativeTime(config.lastSyncAt) : "never";
 
   out.write(

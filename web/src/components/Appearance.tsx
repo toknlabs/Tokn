@@ -225,7 +225,7 @@ export function Appearance({
           </div>
         </div>
 
-        <div className="setting">
+        <div className="setting" id="sections">
           <div className="setting-label">
             sections
             <small>

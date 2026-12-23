@@ -41,6 +41,8 @@ interface MessageData {
     input?: number;
     output?: number;
     reasoning?: number;
+    /** Newer versions only. */
+    total?: number;
     cache?: { read?: number; write?: number };
   };
   time?: { created?: number; completed?: number };
@@ -105,8 +107,14 @@ export const opencodeSource: Source = {
         tokens.cacheRead = num(data.tokens?.cache?.read);
         tokens.cacheWrite5m = num(data.tokens?.cache?.write);
 
-        // Reasoning tokens are already billed inside `output` by every provider
-        // opencode supports, so adding them would double-count.
+        // Some versions of opencode take reasoning out of `output`, others leave
+        // it in. The message's own total says which: add it only when it was
+        // counted on top of everything else.
+        const reasoning = num(data.tokens?.reasoning);
+        const listed = tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite5m;
+        if (reasoning > 0 && num(data.tokens?.total) === listed + reasoning) {
+          tokens.output += reasoning;
+        }
 
         const total =
           tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite5m;

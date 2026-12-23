@@ -438,11 +438,16 @@ export type LayoutEdit = "hide" | "show" | "up" | "down" | "width";
  * One change to the layout, made from the profile itself rather than the
  * settings form. Moves are within the visible list; showing a section puts it
  * back at the end, where its owner can see it arrived.
+ *
+ * `past` is the section drawn next to it in the direction of the move. The
+ * saved order can hold sections the page isn't drawing (no plans listed, no
+ * standing yet), and swapping with one of those would change nothing on screen.
  */
 export function editLayout(
   prefs: ProfilePrefs,
   edit: LayoutEdit,
   block: BlockKey,
+  past?: BlockKey,
 ): ProfilePrefs {
   const blocks = [...prefs.blocks];
   const index = blocks.indexOf(block);
@@ -454,9 +459,12 @@ export function editLayout(
       return index >= 0 ? prefs : { ...prefs, blocks: [...blocks, block] };
     case "up":
     case "down": {
-      const target = index + (edit === "up" ? -1 : 1);
+      const named = past ? blocks.indexOf(past) : -1;
+      const ahead = edit === "up" ? named < index : named > index;
+      const target = named >= 0 && ahead ? named : index + (edit === "up" ? -1 : 1);
       if (index < 0 || target < 0 || target >= blocks.length) return prefs;
-      [blocks[index], blocks[target]] = [blocks[target]!, blocks[index]!];
+      blocks.splice(index, 1);
+      blocks.splice(target, 0, block);
       return { ...prefs, blocks };
     }
     case "width":

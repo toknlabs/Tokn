@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import { PROFILES_TAG, USAGE_TAG } from "./board-cache";
 import {
   canonicalModelId,
+  CURSOR_MODEL,
   hasTokenKinds,
   listAgents,
   listAllAgents,
@@ -357,7 +358,7 @@ const storedProfiles = unstable_cache(async () => listAllProfiles(), ["board:pro
 });
 
 /** The profile list, or the dev fixtures when those are switched on. */
-const cachedProfiles = async (): Promise<Profile[]> =>
+export const cachedProfiles = async (): Promise<Profile[]> =>
   fixturesOn() ? fixtureProfiles() : storedProfiles();
 
 const currentHour = (): number => Math.floor(Date.now() / (BOARD_REFRESH_SECONDS * 1000));
@@ -673,7 +674,8 @@ export async function leaderboard(
     acc.requests += row.requests;
     acc.days.add(row.day);
     if (!acc.lastDay || row.day > acc.lastDay) acc.lastDay = row.day;
-    acc.models.set(row.model, (acc.models.get(row.model) ?? 0) + row.cost);
+    // A Cursor total has no model behind it; it is a tool, not a model.
+    if (row.model !== CURSOR_MODEL) acc.models.set(row.model, (acc.models.get(row.model) ?? 0) + row.cost);
   }
 
   const profileById = new Map(profiles.map((p) => [p.$id, p]));
@@ -867,7 +869,8 @@ export async function globalTotals(period: Period): Promise<GlobalTotals> {
       out.requests += row.requests;
       // The scan counted users who appear in usage, so an account that has
       // never synced is not one of them.
-      if (row.requests > 0) out.users += 1;
+      // Tokens too: a Cursor import has no request count.
+      if (row.requests > 0 || row.tokens > 0) out.users += 1;
     }
     return out;
   }
@@ -960,6 +963,32 @@ export async function userStats(
     (row) => inWindow(row, start) && (!options.tool || row.tool === options.tool),
   );
   return statsFromRows(rows);
+}
+
+/**
+ * One user's usage and agent runs for a calendar year, for the /2026 page.
+ * Read directly like `userStats`, so a sync shows at once. `firstEverDay` is
+ * the first day on record in any year, which tells a debut apart from a
+ * returning user.
+ */
+export async function yearStats(
+  userId: string,
+  year: number,
+): Promise<{ stats: UserStats; firstEverDay: string | null; agents: AgentSummary }> {
+  const prefix = `${year}-`;
+  const [rows, agentRows] = await Promise.all([
+    usageRows(userId),
+    fixturesOn() ? Promise.resolve(fixtureAgents(userId)) : listAgents(userId),
+  ]);
+  const firstEverDay = rows.reduce<string | null>(
+    (first, row) => (first === null || row.day < first ? row.day : first),
+    null,
+  );
+  return {
+    stats: statsFromRows(rows.filter((row) => row.day.startsWith(prefix))),
+    firstEverDay,
+    agents: summarizeAgents(agentRows.filter((row) => row.day.startsWith(prefix))),
+  };
 }
 
 /** One user's raw rows: the database, or the dev fixtures. */
@@ -1115,7 +1144,8 @@ export async function agentStats(
 /**
  * A streak is consecutive days with any usage. The current streak only counts
  * if it reaches today or yesterday — the day is not over everywhere at once, so
- * ending "yesterday" must not break it.
+ * ending "yesterday" must not break it. Nor must ending "tomorrow": the CLI
+ * sends local days, and east of Greenwich the new one starts before UTC's.
  */
 export function computeStreaks(days: string[]): { current: number; longest: number } {
   if (days.length === 0) return { current: 0, longest: 0 };
@@ -1133,8 +1163,7 @@ export function computeStreaks(days: string[]): { current: number; longest: numb
   }
 
   const last = days[days.length - 1]!;
-  const now = today();
-  const live = last === now || last === shiftDay(now, -1);
+  const live = last >= shiftDay(today(), -1);
 
   return { current: live ? run : 0, longest };
 }

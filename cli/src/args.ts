@@ -12,7 +12,33 @@ export interface ParsedArgs {
 }
 
 /** Flags that consume the following token when not written as `--flag=value`. */
-const VALUE_FLAGS = new Set(["code", "since", "last", "host", "tool", "every"]);
+const VALUE_FLAGS = new Set(["code", "since", "last", "tool", "every"]);
+
+/** Every other flag some command reads. Anything else is a mistake worth stopping for. */
+const SWITCHES = new Set([
+  "browser",
+  "daily",
+  "days",
+  "dry-run",
+  "force",
+  "help",
+  "json",
+  "offline",
+  "paths",
+  "schedule",
+  "tools",
+  "version",
+  "yes",
+]);
+
+/**
+ * Ignoring a misspelt flag runs the command without it, and for
+ * `tokn sync --dryrun` that means publishing.
+ */
+function known(name: string, written: string): string {
+  if (!VALUE_FLAGS.has(name) && !SWITCHES.has(name)) throw new ArgError(`unknown flag ${written}`);
+  return name;
+}
 
 export class ArgError extends Error {
   constructor(message: string) {
@@ -39,13 +65,16 @@ export function parseArgs(argv: string[]): ParsedArgs {
       const eq = body.indexOf("=");
 
       if (eq !== -1) {
-        flags[body.slice(0, eq)] = body.slice(eq + 1);
+        const name = known(body.slice(0, eq), `--${body.slice(0, eq)}`);
+        const value = body.slice(eq + 1);
+        // A switch is on or off; "false" as text would read as on.
+        flags[name] = SWITCHES.has(name) ? !["false", "0", "no"].includes(value) : value;
         continue;
       }
 
       // `--no-browser` reads as an explicit false.
       if (body.startsWith("no-")) {
-        flags[body.slice(3)] = false;
+        flags[known(body.slice(3), arg)] = false;
         continue;
       }
 
@@ -59,7 +88,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
         continue;
       }
 
-      flags[body] = true;
+      flags[known(body, arg)] = true;
       continue;
     }
 
